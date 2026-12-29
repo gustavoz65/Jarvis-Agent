@@ -19,7 +19,12 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/testdb"
 )
 
-func TestMain(m *testing.M) { testdb.Main(m) }
+func TestMain(m *testing.M) {
+	if serveAsProgram() {
+		return
+	}
+	testdb.Main(m)
+}
 
 type client struct {
 	t     *testing.T

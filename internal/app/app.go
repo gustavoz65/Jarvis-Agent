@@ -17,6 +17,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/board"
 	"github.com/gustavoz65/jarvis-agent/internal/config"
+	"github.com/gustavoz65/jarvis-agent/internal/connections"
 	"github.com/gustavoz65/jarvis-agent/internal/contextwindow"
 	"github.com/gustavoz65/jarvis-agent/internal/conversation"
 	"github.com/gustavoz65/jarvis-agent/internal/devices"
@@ -53,9 +54,10 @@ type App struct {
 	Tasks    *tasks.Worker
 	Service  *api.Service
 
-	Schedules *scheduler.Service
-	Board     *board.Service
-	Vault     *vault.Service
+	Schedules   *scheduler.Service
+	Board       *board.Service
+	Vault       *vault.Service
+	Connections *connections.Service
 
 	closers []func()
 }
@@ -125,9 +127,11 @@ func (a *App) build(ctx context.Context) error {
 			return fmt.Errorf("JARVIS_VAULT_KEY %w", err)
 		}
 	}
+	a.Connections = connections.New(connections.Options{Store: a.Store, Box: a.Vault.Box, Local: cfg.Tools.LocalServices, Version: Version, Log: a.Log})
+	a.onClose(a.Connections.Close)
 	a.Board = &board.Service{Store: a.Store, Log: a.Log, MaxRunning: cfg.Tools.BoardWorkers}
 	registry := tools.NewRegistry() // filled below: delegation needs the engine, which needs the registry
-	prompt := &agent.PromptBuilder{Name: cfg.Agent.Name, Now: time.Now, Sections: []agent.PromptSection{a.abilitySection, a.memorySection, a.skillSection}}
+	prompt := &agent.PromptBuilder{Name: cfg.Agent.Name, Now: time.Now, Sections: []agent.PromptSection{a.abilitySection, a.connectionSection, a.memorySection, a.skillSection}}
 	sessions := &agent.SessionFactory{Registry: registry, Prompt: prompt}
 	broker := agent.NewBroker()
 	me := owner()
@@ -148,7 +152,7 @@ func (a *App) build(ctx context.Context) error {
 		Handlers: map[string]tasks.Handler{tasks.KindPrompt: prompter.Handle, board.KindCard: (&board.Worker{Board: a.Board, Users: a.Store, Prompter: prompter}).Handle}}
 	a.Service = api.New(api.Deps{
 		Accounts: a.Store, Conversations: a.Store, Permissions: a.Store, Memory: a.Memory,
-		Tasks: a.Store, Schedules: a.Schedules, Board: a.Board, Vault: a.Vault, Skills: a.Skills, Devices: a.Devices, Sessions: sessions, Runner: a.Runner, Broker: broker,
+		Tasks: a.Store, Schedules: a.Schedules, Board: a.Board, Vault: a.Vault, Connections: a.Connections, Skills: a.Skills, Devices: a.Devices, Sessions: sessions, Runner: a.Runner, Broker: broker,
 		Limits: api.Limits{MaxIterations: cfg.Agent.MaxIterations, TokenBudget: cfg.Agent.TokenBudget},
 		Log:    a.Log, Metrics: metrics, Limiter: api.NewLimiter(cfg.HTTP.RequestsPerMin),
 	})
@@ -217,10 +221,18 @@ func (a *App) abilitySection(ctx context.Context, u identity.User, s conversatio
 		}
 	}
 	text := "# What you are for\nYou are the agent of the user's computer and home: you do work here, and you control the devices of the home.\n\n" + home
+	text += "\n\nThe user can also connect services that speak MCP, such as Home Assistant, GitHub or Notion, with `jarvis connection add`."
 	if len(off) > 0 {
 		text += "\n\nThese abilities of yours are turned off now: " + strings.Join(off, ", ") + ". When a request needs one, tell the user to turn it on with `jarvis setup`."
 	}
 	return text, nil
+}
+
+func (a *App) connectionSection(ctx context.Context, u identity.User, s conversation.Session) (string, error) {
+	if !slices.Contains(s.Tools, "connection.call") {
+		return "", nil
+	}
+	return a.Connections.PromptSection(ctx, u.ID)
 }
 
 func (a *App) skillSection(ctx context.Context, u identity.User, s conversation.Session) (string, error) {

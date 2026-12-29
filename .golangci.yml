@@ -6,7 +6,7 @@ linters:
     gosec:
       excludes: [G304] # reading files named by the operator or confined by os.Root is the job
     misspell:
-      ignore-rules: [comandos, eles] # Portuguese
+      ignore-rules: [comando, comandos, eles] # Portuguese
     errcheck:
       exclude-functions: ["fmt.Fprintf", "fmt.Fprintln", "(io.Closer).Close", "(net.Conn).Close", "(*os.File).Close", "(io.ReadCloser).Close"]
   exclusions:

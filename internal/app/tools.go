@@ -25,6 +25,7 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 	list = append(list, a.Memory.Tools()...)
 	list = append(list, a.Skills.Tools()...)
 	list = append(list, a.Devices.Tools()...)
+	list = append(list, a.Connections.Tools()...)
 	list = append(list, &scheduler.Tool{Service: a.Schedules})
 	list = append(list, extra...)
 	fetch := web.NewFetch(security.PublicTransport(10 * time.Second))

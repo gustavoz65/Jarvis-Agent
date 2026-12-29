@@ -21,6 +21,7 @@ const (
 	ScheduleWrite = "schedule:write"
 	BoardRead     = "board:read"
 	BoardWrite    = "board:write"
+	ConnectionUse = "connection:use"
 	DeviceRead    = "device:read"
 	DeviceControl = "device:control"
 )
@@ -28,7 +29,7 @@ const (
 // All lists every known permission.
 func All() []string {
 	return []string{FSRead, FSWrite, TerminalExec, CodeRun, NetFetch, BrowserUse, MediaUse, MemoryRead, MemoryWrite,
-		SkillsRead, SkillsPropose, AgentDelegate, ScheduleWrite, BoardRead, BoardWrite, DeviceRead, DeviceControl}
+		SkillsRead, SkillsPropose, AgentDelegate, ScheduleWrite, BoardRead, BoardWrite, ConnectionUse, DeviceRead, DeviceControl}
 }
 
 // Defaults is what a new user gets: everything but arbitrary commands and the browser.

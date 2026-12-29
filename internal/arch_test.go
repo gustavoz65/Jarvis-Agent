@@ -34,6 +34,7 @@ var rules = []rule{
 	{"SQL stays in the repository", prefix("github.com/jackc/", "database/sql"), []string{"repository", "testdb"}},
 	{"vendors are chosen by the composition", ours(vendors...), append([]string{"app"}, vendors...)},
 	{"the browser driver stays in its tool", prefix("github.com/chromedp/"), []string{"tools/browser"}},
+	{"the MCP library stays with the connections", prefix("github.com/modelcontextprotocol/"), []string{"connections"}},
 	{"test helpers stay in tests", ours("testdb", "testllm"), nil},
 }
 

@@ -40,6 +40,7 @@ jarvis liga o pc         # manda o pedido e sai
 jarvis -c e a impressora # continua a última conversa
 jarvis board             # o quadro: o que ele faz em segundo plano e o que espera você
 jarvis setup             # muda a configuração
+jarvis connection add    # conecta um serviço que fala MCP, como o Home Assistant
 jarvis rules             # o que ele faz sem perguntar, porque você respondeu "sempre"
 jarvis update            # instala a versão mais nova por cima
 jarvis uninstall         # remove o programa e, se você quiser, tudo o que ele guarda na máquina
@@ -112,6 +113,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Criar imagens | `JARVIS_IMAGE_PROVIDER=nvidia` ou `openai`, com `JARVIS_IMAGE_MODEL` |
 | Voz | `/voz` na conversa: ele fala as respostas. A voz é escolhida no `jarvis setup`: uma do computador, ou uma da [Fish Audio](https://fish.audio), que recebe o texto das respostas. Com a Fish Audio, uma frase repetida pode sair do disco, sem nova chamada (até 200 MB). Serve também um serviço com a API da OpenAI (`JARVIS_SPEECH_PROVIDER=openai`) |
 | Leitura de páginas, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
+| Outros serviços: Home Assistant, GitHub, Notion e o que mais fale MCP | `jarvis connection add`, com o endereço ou o comando que o serviço dá |
 | Dispositivos | `jarvis device add` |
 
 Permissões mudam com `jarvis user permit`. A API e o worker executam runs, então precisam da mesma

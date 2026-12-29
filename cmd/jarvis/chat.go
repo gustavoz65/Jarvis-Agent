@@ -99,7 +99,11 @@ func (r *remote) send(ctx context.Context, method, path string, body any) (*http
 }
 
 func (r *remote) call(ctx context.Context, method, path string, body, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	return r.callWithin(ctx, 30*time.Second, method, path, body, out)
+}
+
+func (r *remote) callWithin(ctx context.Context, limit time.Duration, method, path string, body, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	resp, err := r.send(ctx, method, path, body)
 	if err != nil {

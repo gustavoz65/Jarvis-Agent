@@ -50,4 +50,6 @@ jobs:
         run: |
           go test -count=1 ./cmd/jarvis
           if ($LASTEXITCODE) { exit 1 }
+          go test -count=1 -run AProgramAsConnection ./internal/transport/http
+          if ($LASTEXITCODE) { exit 1 }
           go test -count=1 -run OneMachine -v ./tests

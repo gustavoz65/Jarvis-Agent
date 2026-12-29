@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -16,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gustavoz65/jarvis-agent/internal/testdb"
 	"github.com/gustavoz65/jarvis-agent/internal/testllm"
@@ -32,6 +35,8 @@ func TestOneMachine(t *testing.T) {
 			return testllm.Use("terminal_run", map[string]any{"command": "echo made by a shell | tee made.txt"})
 		} else if strings.Contains(last.Content, "lamp") {
 			return testllm.Use("device_turn_on", map[string]any{"device": "lamp"})
+		} else if strings.Contains(last.Content, "gate") {
+			return testllm.Use("connection_call", map[string]any{"connection": "house", "tool": "open_gate"})
 		} else if strings.Contains(last.Content, "what are you for") {
 			return testllm.Say("%s", r.Messages[0].Content)
 		}
@@ -116,6 +121,29 @@ func TestOneMachine(t *testing.T) {
 		t.Errorf("the agent does not know the lamp: %s", out)
 	}
 	s.cli("", "device", "remove", "lamp")
+	house := mcp.NewServer(&mcp.Implementation{Name: "house", Version: "1"}, nil)
+	mcp.AddTool(house, &mcp.Tool{Name: "open_gate", Description: "Open the gate."}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "the gate is open"}}}, nil, nil
+	})
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return house }, nil)
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer the-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer service.Close()
+	if out := s.cli(service.URL+"\n2\nthe-token\nMy House\nhouse\ny\n", "connection", "add") + s.cli("", "connection"); !strings.Contains(out, "house is connected, with 1 tools") || !strings.Contains(out, "open_gate  asks first") ||
+		!strings.Contains(out, "house  "+service.URL) || strings.Contains(out, "the-token") {
+		t.Errorf("connecting a service: %s", out)
+	}
+	if out := s.cli("open the gate\nalways\nthe gate again\n/quit\n") + s.cli("", "rules"); strings.Count(out, "Allow?") != 1 || strings.Count(out, "the gate is open") != 2 || !strings.Contains(out, "connection.call:house/open_gate") {
+		t.Errorf("using a service: %s", out)
+	}
+	if out := s.cli("", "connection", "refresh", "house") + s.cli("", "connection", "remove", "house") + s.cli("", "connection"); !strings.Contains(out, "No service is connected") {
+		t.Errorf("a removed service: %s", out)
+	}
 	// This machine was configured before there was a vault, so the key is made now.
 	before, err := os.ReadFile(config)
 	if err != nil {

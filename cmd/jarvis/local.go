@@ -25,7 +25,7 @@ const maxLog = 5 << 20
 
 // localConfig reads the configuration of an agent that runs in this process.
 func localConfig(env environment) (config.Config, error) {
-	defaults := map[string]string{"JARVIS_DB_AUTO_MIGRATE": "true", "JARVIS_HTTP_REQUESTS_PER_MINUTE": "6000", "JARVIS_HTTP_SHUTDOWN_TIMEOUT": "10s"}
+	defaults := map[string]string{"JARVIS_DB_AUTO_MIGRATE": "true", "JARVIS_CONNECTIONS_LOCAL": "true", "JARVIS_HTTP_REQUESTS_PER_MINUTE": "6000", "JARVIS_HTTP_SHUTDOWN_TIMEOUT": "10s"}
 	if dir, err := os.UserCacheDir(); err == nil {
 		defaults["JARVIS_STATE_DIR"] = filepath.Join(dir, "jarvis")
 	}

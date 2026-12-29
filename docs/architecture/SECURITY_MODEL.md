@@ -69,6 +69,22 @@ o usuário.
   escapadas. Um script que você aprovou ainda pode transformá-la em outra coisa: leia antes de aprovar.
 - Perder a chave é perder os logins; não há recuperação.
 
+## Conexões
+
+`jarvis connection add` liga um serviço que fala MCP. O serviço é de terceiros: o que ele responde entra como
+conteúdo não confiável, e o que ele diz das próprias ferramentas é só uma alegação.
+
+- Toda ação pergunta antes. Só o usuário afrouxa: ao conectar, pode aceitar que o que o serviço chama de leitura
+  rode sem perguntar; e "sempre" vale para uma ação de uma conexão. O que ele marca como destrutivo sempre
+  pergunta.
+- O agente só alcança as ferramentas que existiam quando o usuário conectou.
+- Endereço, comando, cabeçalhos, variáveis e login ficam cifrados com a chave do cofre, presos ao usuário e ao
+  nome. A API não os devolve. As credenciais só vão ao mesmo site, e não seguem um redirecionamento.
+- Um servidor só conecta a endereços públicos, por `https`, e não executa programas. No computador do usuário,
+  `JARVIS_CONNECTIONS_LOCAL` libera os dois.
+- Um programa conectado roda com o usuário do processo, sem as credenciais do Jarvis no ambiente. Ele **não**
+  fica isolado: conecte só o que você instalaria.
+
 ## Scripts
 
 Desligados por padrão (`JARVIS_CODE_SANDBOX`). O sandbox não tem rede, credenciais nem arquivos da máquina,

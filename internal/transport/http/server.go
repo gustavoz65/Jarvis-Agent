@@ -17,6 +17,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 	"github.com/gustavoz65/jarvis-agent/internal/board"
+	"github.com/gustavoz65/jarvis-agent/internal/connections"
 	"github.com/gustavoz65/jarvis-agent/internal/devices"
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
@@ -134,6 +135,13 @@ var vaultRoutes = []route{
 	{"DELETE /v1/logins/{name}", api.OpDeleteLogin, decode[api.ByName], encode(204)},
 }
 
+var connectionRoutes = []route{
+	{"POST /v1/connections", api.OpSaveConnection, decode[connections.Request], encode(200)},
+	{"GET /v1/connections", api.OpListConnections, decode[api.Empty], encode(200)},
+	{"POST /v1/connections/{name}/refresh", api.OpRefreshConnection, decode[api.ByName], encode(200)},
+	{"DELETE /v1/connections/{name}", api.OpDeleteConnection, decode[api.ByName], encode(204)},
+}
+
 var deviceRoutes = []route{
 	{"POST /v1/gateways", api.OpCreateGateway, decode[api.CreateGatewayRequest], encode(201)},
 	{"GET /v1/gateways", api.OpListGateways, decode[api.Empty], encode(200)},
@@ -154,7 +162,7 @@ var gatewayRoutes = []route{
 
 func routes() []route {
 	var all []route
-	for _, group := range [][]route{accountRoutes, conversationRoutes, permissionRoutes, memoryRoutes, autonomyRoutes, boardRoutes, vaultRoutes, deviceRoutes} {
+	for _, group := range [][]route{accountRoutes, conversationRoutes, permissionRoutes, memoryRoutes, autonomyRoutes, boardRoutes, vaultRoutes, connectionRoutes, deviceRoutes} {
 		all = append(all, group...)
 	}
 	return all

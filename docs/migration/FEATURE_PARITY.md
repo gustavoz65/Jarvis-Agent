@@ -44,7 +44,7 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Navegador | Navegar e clicar | `browser/`, `tools/browser_*` | Chromium | `internal/tools/browser` | chromedp | Abre, extrai, clica e digita em Chromium real; não alcança a rede privada | ✅ |
 | Injeção | Detectar e delimitar | `approval/threat_patterns.py`, `agent/tool_dispatch_helpers.py` | — | `internal/security` | Porte dos padrões | Delimitador forjado não escapa | ✅ |
 | Redação | Ocultar segredos | `agent/redact.py` | — | `internal/security` | Porte reduzido | Formatos conhecidos mascarados | ✅ |
-| MCP | Ferramentas de terceiros | `tools/mcp/` | — | — | SDK oficial de Go | — | ⏸ |
+| MCP | Ferramentas de terceiros | `tools/mcp/` | — | `internal/connections` | SDK oficial de Go; duas ferramentas fixas | HTTP, programa local e login OAuth contra servidores reais do SDK | ✅ |
 | Execução de código | Python com RPC | `tools/code_execution_tool.py` | Sandbox | `internal/tools/code` | Docker ou bubblewrap | Sem rede, sem arquivos do host, com limites; ferramentas pelas mesmas regras | ✅ |
 | Visão, imagem e fala | Multimodal | `tools/vision_tools.py`, `speech/` | Provedores | `internal/tools/media` | Provedor por configuração; voz do sistema sem serviço | Visão com modelo real e voz real; criação de imagem só contra o formato documentado | ✅ |
 | Vídeo, música, voz ao vivo | Multimodal | `tools/video_generation_tool.py`, `speech/` | Provedores | — | — | — | ⏸ |
@@ -103,8 +103,8 @@ equivalente parcial e 2 não têm.
 | `vision_analyze`, `image_generate`, `text_to_speech` | `vision.analyze`, `image.generate`, `speech.synthesize` | ✅ no navegador, `browser.look` |
 | `computer_use` (controlar a tela) | — | ⏸ |
 | `browser_cdp`, `browser_dialog`, `browser_vault` | `browser.cdp`, `browser.dialog`, `browser.login` | ✅ comandos do DevTools de uma lista fechada; o cofre guarda logins e códigos, não cartões nem endereços |
-| `manage_connections` | — | ⏸ |
+| `manage_connections` | `connection.tools`, `connection.call` | 🟡 o agente procura e usa; quem conecta é o usuário, com `jarvis connection`. Os conectores hospedados pela Nous dependem da conta deles |
 | 14 ferramentas `kanban_*` | 14 ferramentas `board.*` | ✅ um quadro por usuário; quem trabalha nos cartões é um agente em segundo plano, sem perfis nem worktrees |
 
 Só no Jarvis: `fs.list`, `tool_output.read` e as de dispositivos (`computer.*`, `device.*`). As ferramentas que
-os clientes e plugins do Hermes acrescentam (desktop, plataformas de chat, vídeo, MCP) não estão na conta.
+os clientes e plugins do Hermes acrescentam (desktop, plataformas de chat, vídeo) não estão na conta.
