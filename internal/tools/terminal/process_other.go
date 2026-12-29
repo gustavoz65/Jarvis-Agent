@@ -8,6 +8,8 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
+const background = false
+
 var errUnsupported = tools.Failf(tools.KindUnavailable, "background processes need Linux or macOS")
 
 func launch(*Run, string, string, string) (int, string, error) { return 0, "", errUnsupported }

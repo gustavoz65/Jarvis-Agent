@@ -4,6 +4,7 @@ package security
 
 import (
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -87,11 +88,17 @@ var secretDirs = map[string]bool{".ssh": true, ".gnupg": true, ".aws": true, ".k
 // IsSecretPath reports whether a slash-separated path names a file that usually holds credentials.
 func IsSecretPath(path string) bool {
 	parts := strings.Split(strings.ReplaceAll(path, `\`, "/"), "/")
-	for _, p := range parts {
-		if secretDirs[strings.ToLower(p)] {
+	for i, p := range parts {
+		// Windows opens ".env" for ".env.", ".env " and ".env::$DATA" too.
+		p, _, _ = strings.Cut(strings.TrimRight(p, " ."), ":")
+		parts[i] = strings.TrimRight(p, " .")
+		if secretDirs[strings.ToLower(parts[i])] || (runtime.GOOS == "windows" && shortName.MatchString(parts[i])) {
 			return true
 		}
 	}
 	name := parts[len(parts)-1]
 	return secretFiles.MatchString(name) && !publicTemplates.MatchString(name)
 }
+
+// shortName is the second name that Windows gives to files, such as ENV~1. It says too little to judge.
+var shortName = regexp.MustCompile(`^[^~]{1,6}~\d+(?:\.[^.]{0,3})?$`)

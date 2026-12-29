@@ -236,6 +236,9 @@ func (*Manage) Assess(c tools.Call) tools.Assessment {
 	return tools.Assessment{ReadOnly: true}
 }
 
+// Available implements tools.Availability.
+func (*Manage) Available(context.Context, permissions.Principal) bool { return background }
+
 // Execute implements tools.Tool.
 func (m *Manage) Execute(ctx context.Context, c tools.Call) (tools.Result, error) {
 	var a manageArgs

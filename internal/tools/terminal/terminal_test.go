@@ -102,6 +102,34 @@ func run(t *testing.T, r *Run, a args) (string, error) {
 	return res.Text, err
 }
 
+func TestWindowsPaths(t *testing.T) {
+	for script, want := range map[string]permissions.Verdict{
+		`rm -rf /c/`:                    permissions.Deny,
+		`rm -rf /c/Windows`:             permissions.Deny,
+		`rm -rf "C:\Users"`:             permissions.Deny,
+		`rm -rf 'c:/Program Files/'`:    permissions.Deny,
+		`rm -rf C:/Users/ana/x`:         permissions.Ask,
+		`cmd.exe /c del x`:              permissions.Ask,
+		`C:/Windows/System32/cmd.EXE x`: permissions.Ask,
+	} {
+		if got := judge(script, syntax.LangBash); got.Verdict != want {
+			t.Errorf("%s: got %q, want %q (%s)", script, got.Verdict, want, got.Reason)
+		}
+	}
+	for _, script := range []string{`cat C:/x`, `cat /c/x`, `cat "C:\x"`, `cat C:x`, `cat '..\..\x'`, `cat '\\host\share\x'`} {
+		if onWindows && judge(script, syntax.LangBash).ReadOnly {
+			t.Errorf("%s runs without asking", script)
+		}
+	}
+	if onWindows {
+		for _, script := range []string{`RM.exe -rf /c/Windows`, `Format.com c:`} {
+			if got := judge(script, syntax.LangBash); got.Verdict != permissions.Deny {
+				t.Errorf("%s: got %q", script, got.Verdict)
+			}
+		}
+	}
+}
+
 func TestExecution(t *testing.T) {
 	t.Setenv("NVIDIA_API_KEY", "nvapi-should-not-leak")
 	dir := t.TempDir()
@@ -118,7 +146,7 @@ func TestExecution(t *testing.T) {
 	if out, err := run(t, r, args{Command: "pwd; echo err >&2; exit 3", Dir: "sub"}); err != nil || !strings.Contains(out, "exit code: 3") || !strings.Contains(out, "/sub\nerr") {
 		t.Errorf("out %q err %v", out, err)
 	}
-	if out, _ := run(t, r, args{Command: "env"}); strings.Contains(out, "nvapi") || !strings.Contains(out, "HOME="+r.dir) {
+	if out, _ := run(t, r, args{Command: "env; cd ~ && test . -ef " + "\"$OLDPWD\" && echo at home"}); strings.Contains(out, "nvapi") || !strings.Contains(out, "at home") {
 		t.Errorf("environment: %s", out)
 	}
 	if _, err := run(t, r, args{Command: "ls", Dir: "out/etc"}); err == nil {

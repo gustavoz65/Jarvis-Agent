@@ -47,6 +47,7 @@ func TestIsSecretPath(t *testing.T) {
 	for p, want := range map[string]bool{
 		".env": true, "a/.env.local": true, ".env.example": false, "home/.ssh/config": true,
 		"keys/server.pem": true, "main.go": false, "docs/credentials.md": false, `c:\x\.aws\y`: true,
+		"a/.env.": true, ".env ": true, ".env::$DATA": true, ".ssh./config": true, "a/../b.go": false, ".": false,
 	} {
 		if got := IsSecretPath(p); got != want {
 			t.Errorf("IsSecretPath(%q) = %v", p, got)

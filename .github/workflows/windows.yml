@@ -4,7 +4,7 @@ name: Windows
 on:
   push:
     branches: [main]
-    paths: [install.ps1, "cmd/jarvis/**", tests/local_test.go, .github/workflows/windows.yml]
+    paths: [install.ps1, "cmd/jarvis/**", "internal/tools/**", "internal/security/**", tests/local_test.go, .github/workflows/windows.yml]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +32,11 @@ jobs:
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User')
           jarvis version
           if ($LASTEXITCODE) { exit 1 }
+      - name: Files, commands and browser
+        shell: pwsh
+        env:
+          JARVIS_TEST_CHROME: C:\Program Files\Google\Chrome\Application\chrome.exe
+        run: go test -count=1 ./internal/security ./internal/tools/filesystem ./internal/tools/terminal ./internal/tools/browser
       - name: Start PostgreSQL
         shell: pwsh
         run: |

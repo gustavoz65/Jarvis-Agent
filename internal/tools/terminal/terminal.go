@@ -38,7 +38,7 @@ type Run struct {
 // Tools returns the terminal tools.
 func (r *Run) Tools() []tools.Tool { return []tools.Tool{r, &Manage{r.processes}} }
 
-// New confines the working directory to dir. It fails when the host has no shell.
+// New confines the working directory to dir. Without a shell in the host the tools are not offered.
 func New(dir string, p *Processes) (*Run, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -47,16 +47,43 @@ func New(dir string, p *Processes) (*Run, error) {
 	if abs, err = filepath.EvalSymlinks(abs); err != nil {
 		return nil, fmt.Errorf("workspace: %w", err)
 	}
-	// The policy must parse the same language that runs.
-	if shell, err := exec.LookPath("bash"); err == nil {
-		return &Run{abs, shell, syntax.LangBash, p}, nil
-	}
-	shell, err := exec.LookPath("sh")
-	if err != nil {
-		return nil, errors.New("the terminal tool needs bash or sh")
-	}
-	return &Run{abs, shell, syntax.LangPOSIX, p}, nil
+	shell, lang := FindShell()
+	return &Run{abs, shell, lang, p}, nil
 }
+
+// FindShell returns the shell that runs the commands, empty when there is none, and the language it
+// speaks: the policy must parse the same one.
+func FindShell() (string, syntax.LangVariant) {
+	if onWindows {
+		return gitBash(), syntax.LangBash
+	}
+	if shell, err := exec.LookPath("bash"); err == nil {
+		return shell, syntax.LangBash
+	}
+	shell, _ := exec.LookPath("sh")
+	return shell, syntax.LangPOSIX
+}
+
+// gitBash finds the shell of Git for Windows. The bash of the PATH may be the one of WSL, which is
+// another system, with other files, and may have no distribution installed.
+func gitBash() string {
+	var roots []string
+	if git, err := exec.LookPath("git"); err == nil {
+		dir := filepath.Dir(git) // Git\cmd, Git\bin or Git\mingw64\bin
+		roots = append(roots, filepath.Dir(dir), filepath.Dir(filepath.Dir(dir)))
+	}
+	roots = append(roots, filepath.Join(os.Getenv("ProgramFiles"), "Git"), filepath.Join(os.Getenv("LocalAppData"), "Programs", "Git"))
+	for _, root := range roots {
+		shell := filepath.Join(root, "bin", "bash.exe")
+		if info, err := os.Stat(shell); err == nil && info.Mode().IsRegular() && filepath.IsAbs(shell) { //nolint:gosec // where Git is installed
+			return shell
+		}
+	}
+	return ""
+}
+
+// Available implements tools.Availability.
+func (r *Run) Available(context.Context, permissions.Principal) bool { return r.shell != "" }
 
 type args struct {
 	Command    string `json:"command"`
@@ -115,10 +142,9 @@ func (r *Run) Execute(ctx context.Context, c tools.Call) (tools.Result, error) {
 	cmd.Env = environment(r.dir)
 	var out capture
 	cmd.Stdout, cmd.Stderr = &out, &out
-	isolate(cmd)
 	cmd.WaitDelay = 3 * time.Second
 	start := time.Now()
-	err = cmd.Run()
+	err = runIsolated(cmd)
 	took := time.Since(start).Round(10 * time.Millisecond)
 	var exit *exec.ExitError
 	switch {
@@ -152,8 +178,13 @@ func environment(home string) []string {
 		path = "/usr/local/bin:/usr/bin:/bin"
 	}
 	env := []string{"PATH=" + path, "HOME=" + home, "TERM=dumb", "LANG=C.UTF-8", "PAGER=cat", "GIT_TERMINAL_PROMPT=0", "CI=1"}
-	if tz := os.Getenv("TZ"); tz != "" {
-		env = append(env, "TZ="+tz)
+	if onWindows { // without these its programs do not start, or do not know where to keep their files
+		env = append(env, "USERPROFILE="+home, "APPDATA="+filepath.Join(home, "AppData", "Roaming"), "LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"))
+	}
+	for _, name := range []string{"TZ", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)"} {
+		if v := os.Getenv(name); v != "" && (onWindows || name == "TZ") {
+			env = append(env, name+"="+v)
+		}
 	}
 	return env
 }

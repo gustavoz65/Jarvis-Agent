@@ -26,6 +26,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
+	terminalTool "github.com/gustavoz65/jarvis-agent/internal/tools/terminal"
 )
 
 // wizard asks what this machine needs to run the agent, and checks every answer before storing it.
@@ -452,7 +453,10 @@ func (w *wizard) tools(ctx context.Context) error {
 			return err
 		}
 		w.set["JARVIS_WORKSPACE"] = dir
-		if terminal, err = w.yes(ctx, tr("May it run commands? They run as you, with your access to this machine.", "Ele pode rodar comandos? Eles rodam como você, com o seu acesso a esta máquina."), w.set["JARVIS_TERMINAL_ENABLED"] == "true"); err != nil {
+		if shell, _ := terminalTool.FindShell(); shell == "" {
+			w.say("%s", tr("To run commands it needs Git for Windows, which brings the shell: winget install --id Git.Git -e. Then run jarvis setup again.",
+				"Para rodar comandos ele precisa do Git for Windows, que traz o shell: winget install --id Git.Git -e. Depois rode jarvis setup de novo."))
+		} else if terminal, err = w.yes(ctx, tr("May it run commands? They run as you, with your access to this machine.", "Ele pode rodar comandos? Eles rodam como você, com o seu acesso a esta máquina."), w.set["JARVIS_TERMINAL_ENABLED"] == "true"); err != nil {
 			return err
 		}
 	}

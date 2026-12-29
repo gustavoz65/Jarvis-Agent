@@ -7,8 +7,9 @@ import (
 	"syscall"
 )
 
-// isolate gives the command its own process group, so that stopping it also stops its children.
-func isolate(cmd *exec.Cmd) {
+// runIsolated runs the command in a process group of its own, so that stopping it also stops its children.
+func runIsolated(cmd *exec.Cmd) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	return cmd.Run()
 }

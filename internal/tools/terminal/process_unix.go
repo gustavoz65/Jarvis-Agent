@@ -15,6 +15,8 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
+const background = true // whether this system can keep processes running
+
 // launch starts the supervisor as the leader of a new session, so that nothing sent to the agent
 // reaches it.
 func launch(r *Run, home, command, cwd string) (group int, born string, err error) {

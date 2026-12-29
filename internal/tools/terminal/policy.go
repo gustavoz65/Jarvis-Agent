@@ -3,6 +3,7 @@ package terminal
 import (
 	"path"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -171,6 +172,9 @@ var shells = []string{"sh", "bash", "zsh", "dash", "ash", "ksh", "fish"}
 
 func (j *judgement) command(args []string, depth int) {
 	name := path.Base(args[0])
+	if program := windowsProgram.ReplaceAllString(strings.ToLower(path.Base(strings.ReplaceAll(args[0], `\`, "/"))), ""); onWindows || program == "cmd" {
+		name = program // names have no case there, and may carry the extension
+	}
 	rest := args[1:]
 	if options, ok := wrappers[name]; ok {
 		if name == "sudo" || name == "doas" || name == "chroot" || name == "unshare" {
@@ -234,7 +238,13 @@ func (j *judgement) shell(args []string, depth int) {
 	}
 }
 
-var systemPaths = regexp.MustCompile(`^(?:/|/\*|~/?|~/\*|/(?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|sbin|sys|usr|var|Users|System|Library)(?:/\*?)?)$`)
+var systemPaths = regexp.MustCompile(`^(?:/|/\*|~/?|~/\*|/(?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|sbin|sys|usr|var|Users|System|Library)(?:/\*?)?)$` +
+	`|(?i)^(?:/[a-z]|[a-z]:)(?:[/\\]+(?:users|windows|program files(?: \(x86\))?|programdata)?(?:[/\\]+\*?)?|[/\\]+\*)?$`) // C:\Windows, and /c/Windows as bash spells it
+
+// onWindows says that the command runs in Git Bash, where programs also understand C:\dir\file.
+const onWindows = runtime.GOOS == "windows"
+
+var windowsProgram = regexp.MustCompile(`\.(?:exe|com|cmd|bat)$`)
 
 func (j *judgement) dangerous(name string, args []string, depth int) {
 	if strings.HasPrefix(name, "mkfs.") {
@@ -248,7 +258,7 @@ func (j *judgement) dangerous(name string, args []string, depth int) {
 		if hasFlag(args, 0, "--no-preserve-root") {
 			j.deny("deletes the root of the system")
 		}
-	case "mkfs", "fdisk", "parted", "sfdisk", "wipefs", "shred", "diskutil", "format":
+	case "mkfs", "fdisk", "parted", "sfdisk", "wipefs", "shred", "diskutil", "format", "diskpart":
 		j.deny("rewrites a disk")
 	case "dd":
 		for _, a := range args {
@@ -296,6 +306,8 @@ func (j *judgement) dangerous(name string, args []string, depth int) {
 		}
 	case "docker", "podman", "kubectl", "terraform", "aws", "gcloud", "az", "gh", "vercel", "npm", "pip", "pip3", "apt", "apt-get", "brew", "dnf", "yum", "pacman":
 		j.ask("may change something outside the workspace")
+	case "cmd", "wscript", "cscript", "mshta", "rundll32", "wsl", "start", "explorer", "reg", "sc", "net", "netsh", "schtasks", "taskkill", "icacls", "takeown", "wmic", "vssadmin", "bcdedit", "winget", "choco", "scoop":
+		j.ask("controls Windows, or runs something that is not checked")
 	case "python", "python3", "node", "perl", "ruby", "php", "osascript", "powershell", "pwsh":
 		if slices.ContainsFunc(args, func(a string) bool {
 			return a == "-c" || a == "-e" || a == "-r" || a == "--eval" || strings.EqualFold(a, "-Command")
@@ -475,7 +487,7 @@ func readOnlyCommand(name string, args []string) bool {
 // insideWorkspace accepts words that cannot name a file outside the working directory. Options that
 // carry a path, such as --file=/etc/passwd, count too.
 func insideWorkspace(a string) bool {
-	if security.IsSecretPath(a) || strings.HasPrefix(a, "~") {
+	if security.IsSecretPath(a) || strings.HasPrefix(a, "~") || (onWindows && strings.ContainsAny(a, `\:`)) {
 		return false
 	}
 	for _, part := range strings.FieldsFunc(a, func(r rune) bool { return r == '=' || r == ':' || r == ',' }) {

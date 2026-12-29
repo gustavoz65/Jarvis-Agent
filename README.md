@@ -30,6 +30,9 @@ O `gh` ([GitHub CLI](https://cli.github.com), com `gh auth login` feito) é nece
 repositório for privado. O instalador baixa a última release e confere o checksum. Se não houver release,
 compila o código, e para isso precisa do Go.
 
+No Windows, a ferramenta de comandos usa o shell do [Git for Windows](https://git-scm.com), o Git Bash.
+Sem ele, o agente funciona sem essa ferramenta. Processos em segundo plano só existem no Linux e no macOS.
+
 ```bash
 jarvis                   # abre a conversa; na primeira vez, configura
 jarvis liga o pc         # manda o pedido e sai
