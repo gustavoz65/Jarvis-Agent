@@ -48,6 +48,7 @@ jobs:
       - name: Prepare the sandboxes and the voice
         run: |
           docker pull --quiet python:3.13-slim
+          sudo apt-get update --quiet
           sudo apt-get install --yes --no-install-recommends bubblewrap espeak-ng
           sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
       - name: Test
