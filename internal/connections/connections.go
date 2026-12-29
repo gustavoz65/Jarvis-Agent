@@ -146,7 +146,7 @@ func (s *Service) check(a Access) (target string, err error) {
 // Save tries a connection and stores it with the tools it offers.
 func (s *Service) Save(ctx context.Context, user uuid.UUID, r Request) (Connection, error) {
 	if s.Box == nil {
-		return Connection{}, apperr.Unavailablef("connections need JARVIS_VAULT_KEY; `jarvis setup` creates it")
+		return Connection{}, apperr.Unavailablef("connections are encrypted with JARVIS_VAULT_KEY, which is not set where the agent runs. Create one with `openssl rand -base64 32`, or on your own machine with `jarvis setup`")
 	}
 	if !ValidName(r.Name) {
 		return Connection{}, apperr.Invalidf("the name must have up to 50 small letters, numbers, - and _")

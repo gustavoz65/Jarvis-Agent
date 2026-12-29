@@ -121,6 +121,9 @@ docker compose run --rm --entrypoint jarvis api user create -name voce
 docker compose run --rm --entrypoint jarvis api token issue -user ID_DO_USUARIO
 ```
 
+Para guardar logins e conexões, o servidor precisa também de `JARVIS_VAULT_KEY` no `.env`: crie com
+`openssl rand -base64 32` e guarde uma cópia, porque sem ela eles não abrem.
+
 O token aparece uma única vez. Para conversar, use a opção 3 do `jarvis setup` com
 `http://localhost:8080` e esse token.
 
