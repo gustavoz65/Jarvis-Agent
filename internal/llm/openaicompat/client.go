@@ -5,6 +5,7 @@ package openaicompat
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,7 +82,7 @@ type Body struct {
 // Message is the wire form of a message.
 type Message struct {
 	Role             string     `json:"role"`
-	Content          *string    `json:"content"`
+	Content          any        `json:"content"` // a text, a list of parts or null
 	ReasoningContent *string    `json:"reasoning_content,omitempty"`
 	ToolCalls        []WireCall `json:"tool_calls,omitempty"`
 	ToolCallID       string     `json:"tool_call_id,omitempty"`
@@ -124,10 +125,10 @@ func (c *Client) body(req llm.Request) Body {
 		b.Model = c.o.Model
 	}
 	if req.System != "" {
-		b.Messages = append(b.Messages, Message{Role: "system", Content: &req.System})
+		b.Messages = append(b.Messages, Message{Role: "system", Content: req.System})
 	}
 	for _, m := range req.Messages {
-		w := Message{Role: string(m.Role), Content: &m.Content, ToolCallID: m.ToolCallID, Name: m.ToolName}
+		w := Message{Role: string(m.Role), Content: m.Content, ToolCallID: m.ToolCallID, Name: m.ToolName}
 		if len(m.ToolCalls) > 0 {
 			if m.Content == "" {
 				w.Content = nil
@@ -138,6 +139,13 @@ func (c *Client) body(req llm.Request) Body {
 			for _, tc := range m.ToolCalls {
 				w.ToolCalls = append(w.ToolCalls, WireCall{ID: tc.ID, Type: "function", Function: WireFunction{tc.Name, tc.Arguments}})
 			}
+		}
+		if len(m.Images) > 0 {
+			parts := []map[string]any{{"type": "text", "text": m.Content}}
+			for _, i := range m.Images {
+				parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:" + i.MIME + ";base64," + base64.StdEncoding.EncodeToString(i.Data)}})
+			}
+			w.Content = parts
 		}
 		b.Messages = append(b.Messages, w)
 	}
@@ -234,11 +242,19 @@ func (c *Client) readStream(watch *idleWatch, body io.Reader, a *assembler) erro
 }
 
 func (c *Client) post(ctx context.Context, path string, body any, accept string) (*http.Response, error) {
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
+	return c.do(ctx, http.MethodPost, c.o.BaseURL+path, body, accept)
+}
+
+func (c *Client) do(ctx context.Context, method, address string, body any, accept string) (*http.Response, error) {
+	var in io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		in = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.o.BaseURL+path, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, method, address, in)
 	if err != nil {
 		return nil, err
 	}

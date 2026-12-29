@@ -35,6 +35,13 @@ type Message struct {
 	ToolCalls  []ToolCall
 	ToolCallID string // on tool messages, the call being answered
 	ToolName   string
+	Images     []Image // on user messages, for models that see
+}
+
+// Image is a picture for the model.
+type Image struct {
+	MIME string
+	Data []byte
 }
 
 // ToolDef describes a tool to the model.
