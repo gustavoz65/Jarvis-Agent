@@ -6,11 +6,14 @@ linters:
     gosec:
       excludes: [G304] # reading files named by the operator or confined by os.Root is the job
     misspell:
-      ignore-rules: [comando, comandos, eles] # Portuguese
+      ignore-rules: [comando, comandos, eles, programas] # Portuguese
     errcheck:
       exclude-functions: ["fmt.Fprintf", "fmt.Fprintln", "(io.Closer).Close", "(net.Conn).Close", "(*os.File).Close", "(io.ReadCloser).Close"]
   exclusions:
     presets: [std-error-handling]
     rules:
+      - path: internal/tools/screen/.*_windows\.go # calls into Windows are made of addresses and small numbers
+        text: "G103|G115"
+        linters: [gosec]
       - path: _test\.go
         linters: [gosec, noctx, errcheck, bodyclose, unparam]

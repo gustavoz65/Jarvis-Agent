@@ -101,7 +101,7 @@ equivalente parcial e 2 não têm.
 | `web_search` | `web.search` | ✅ SearXNG, Brave ou Tavily |
 | `execute_code` | `code.run` | ✅ sempre em sandbox; cada execução começa do zero |
 | `vision_analyze`, `image_generate`, `text_to_speech` | `vision.analyze`, `image.generate`, `speech.synthesize` | ✅ no navegador, `browser.look` |
-| `computer_use` (controlar a tela) | — | ⏸ |
+| `computer_use` (controlar a tela) | `screen.look`, `screen.act`, `screen.open` | 🟡 só no Windows; falta macOS e Linux |
 | `browser_cdp`, `browser_dialog`, `browser_vault` | `browser.cdp`, `browser.dialog`, `browser.login` | ✅ comandos do DevTools de uma lista fechada; o cofre guarda logins e códigos, não cartões nem endereços |
 | `manage_connections` | `connection.tools`, `connection.call` | 🟡 o agente procura e usa; quem conecta é o usuário, com `jarvis connection`. Os conectores hospedados pela Nous dependem da conta deles |
 | 14 ferramentas `kanban_*` | 14 ferramentas `board.*` | ✅ um quadro por usuário; quem trabalha nos cartões é um agente em segundo plano, sem perfis nem worktrees |

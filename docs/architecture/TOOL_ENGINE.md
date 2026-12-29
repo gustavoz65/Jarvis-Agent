@@ -72,6 +72,8 @@ resolver nome → validar schema → avaliar risco → política (allow / ask / 
 | `browser.script`, `browser.cdp` | `browser:use` | write | JavaScript na página, e comandos do DevTools de uma lista fechada. Presos ao site que foi aprovado |
 | `browser.dialog` | `browser:use` | internal | Responde a um diálogo da página. Dispensar é livre; aceitar pede aprovação |
 | `browser.login` | `browser:use` | write | Preenche um login do cofre. Só existe com `JARVIS_VAULT_KEY` |
+| `screen.look` | `screen:control` | read | Desligada por padrão, só no Windows. Janelas abertas e elementos de uma, pela API de acessibilidade. Uma foto da janela pergunta antes de ir a um modelo remoto |
+| `screen.act`, `screen.open` | `screen:control` | write | Clicar, digitar e apertar teclas na janela da última olhada, ou abrir um programa instalado. A regra "sempre" vale para um programa |
 | `connection.tools`, `connection.call` | `connection:use` | read / write | Serviços conectados por MCP. Só aparecem se houver uma conexão; ver o [ADR 0011](../adr/0011-conexoes-mcp-por-duas-ferramentas.md) |
 | `memory.manage`, `memory.search` | `memory:write`, `memory:read` | write / read | Gravações do modelo nascem como não confirmadas |
 | `session.search` | `memory:read` | read | Busca textual em conversas anteriores do próprio usuário |

@@ -10,6 +10,7 @@ const (
 	FSWrite       = "fs:write"
 	TerminalExec  = "terminal:exec"
 	CodeRun       = "code:run"
+	ScreenControl = "screen:control"
 	MediaUse      = "media:use" // look at pictures, make pictures and speech
 	NetFetch      = "net:fetch"
 	BrowserUse    = "browser:use"
@@ -28,13 +29,13 @@ const (
 
 // All lists every known permission.
 func All() []string {
-	return []string{FSRead, FSWrite, TerminalExec, CodeRun, NetFetch, BrowserUse, MediaUse, MemoryRead, MemoryWrite,
+	return []string{FSRead, FSWrite, TerminalExec, CodeRun, NetFetch, BrowserUse, ScreenControl, MediaUse, MemoryRead, MemoryWrite,
 		SkillsRead, SkillsPropose, AgentDelegate, ScheduleWrite, BoardRead, BoardWrite, ConnectionUse, DeviceRead, DeviceControl}
 }
 
-// Defaults is what a new user gets: everything but arbitrary commands and the browser.
+// Defaults is what a new user gets: everything but arbitrary commands, the browser and the screen.
 func Defaults() []string {
-	return slices.DeleteFunc(All(), func(p string) bool { return p == TerminalExec || p == CodeRun || p == BrowserUse })
+	return slices.DeleteFunc(All(), func(p string) bool { return p == TerminalExec || p == CodeRun || p == BrowserUse || p == ScreenControl })
 }
 
 // Known reports whether p exists.

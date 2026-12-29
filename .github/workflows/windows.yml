@@ -37,6 +37,9 @@ jobs:
         env:
           JARVIS_TEST_CHROME: C:\Program Files\Google\Chrome\Application\chrome.exe
         run: go test -count=1 ./internal/security ./internal/tools/filesystem ./internal/tools/terminal ./internal/tools/browser ./internal/tools/media ./internal/gateway
+      - name: The programs on the screen
+        shell: pwsh
+        run: go test -count=1 -v ./internal/tools/screen
       - name: Start PostgreSQL
         shell: pwsh
         run: |

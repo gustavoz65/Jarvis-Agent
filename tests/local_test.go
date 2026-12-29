@@ -50,6 +50,9 @@ func TestOneMachine(t *testing.T) {
 	if exec.Command("docker", "info").Run() == nil || exec.Command("bwrap", "--version").Run() == nil {
 		answers = slices.Insert(answers, 9, "n") // scripts, only offered where they can be isolated
 	}
+	if runtime.GOOS == "windows" {
+		answers = slices.Insert(answers, len(answers)-3, "n") // the screen
+	}
 
 	if _, errOut, err := s.try("", "hello"); err == nil || !strings.Contains(errOut, "jarvis setup") {
 		t.Fatalf("without configuration: %v %s", err, errOut)

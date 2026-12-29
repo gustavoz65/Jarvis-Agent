@@ -299,7 +299,11 @@ func (r *Registry) RuleFor(ctx context.Context, id string, c Call) string {
 	if !ok || assess(ctx, e, c).Verdict != "" {
 		return ""
 	}
-	return narrowRule(id, n.Narrow(c))
+	what := n.Narrow(c)
+	if what == "" {
+		return ""
+	}
+	return narrowRule(id, what)
 }
 
 // ParseRule returns the tool of a rule, which is for all of the tool or for a part of it.

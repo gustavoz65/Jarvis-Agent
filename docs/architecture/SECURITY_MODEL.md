@@ -85,6 +85,19 @@ conteúdo não confiável, e o que ele diz das próprias ferramentas é só uma 
 - Um programa conectado roda com o usuário do processo, sem as credenciais do Jarvis no ambiente. Ele **não**
   fica isolado: conecte só o que você instalaria.
 
+## Tela
+
+Desligada por padrão (`JARVIS_SCREEN_ENABLED`), só no Windows. O agente lê os nomes dos botões e campos, como um
+leitor de tela, e o que ele lê vai para o modelo da conversa.
+
+- O pedido de aprovação diz o nome do botão e da janela, não um número. A ação só acontece se o elemento ainda for
+  o mesmo, estiver visível e a janela aprovada estiver na frente; se outra aparecer no meio, a digitação para.
+- "Sempre" vale para um programa. Terminais, o Explorador, o menu Iniciar e atalhos que saem da janela (tecla
+  Windows, Alt+Tab) perguntam toda vez, porque por eles se inicia qualquer coisa. Um programa que roda comandos por
+  dentro, como um editor de código, dá esse poder a quem o controla: pense antes de responder "sempre".
+- O conteúdo de um campo de senha nunca é lido. Gerenciadores de senha e as janelas de login do Windows são
+  recusados. Um texto com cara de credencial não é digitado.
+
 ## Scripts
 
 Desligados por padrão (`JARVIS_CODE_SANDBOX`). O sandbox não tem rede, credenciais nem arquivos da máquina,

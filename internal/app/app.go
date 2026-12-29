@@ -202,6 +202,7 @@ var optional = []struct{ tool, what string }{
 	{"fs.read", "reading and writing files"}, {"terminal.run", "running commands"}, {"code.run", "running Python scripts"},
 	{"browser.navigate", "using a real browser"}, {"web.search", "searching the web"}, {"vision.analyze", "looking at pictures"},
 	{"image.generate", "making pictures"}, {"speech.synthesize", "making audio of a text"},
+	{"screen.look", "using the programs on the screen of this computer (only on Windows)"},
 }
 
 // abilitySection tells the agent what it is for, also when nothing is connected yet. Without it the

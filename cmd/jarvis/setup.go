@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -476,6 +477,14 @@ func (w *wizard) tools(ctx context.Context) error {
 		return err
 	}
 	w.set["JARVIS_BROWSER_ENABLED"] = strconv.FormatBool(browser)
+	if runtime.GOOS == "windows" {
+		screen, err := w.yes(ctx, tr("May it use the programs on the screen? What a window shows then goes to the model. It asks before clicking or typing.",
+			"Ele pode usar os programas na tela? O que uma janela mostra vai então para o modelo. Ele pergunta antes de clicar ou digitar."), w.set["JARVIS_SCREEN_ENABLED"] == "true")
+		if err != nil {
+			return err
+		}
+		w.set["JARVIS_SCREEN_ENABLED"] = strconv.FormatBool(screen)
+	}
 	if w.set[vaultKey] == "" {
 		w.set[vaultKey] = security.NewKey()
 	}
@@ -536,6 +545,9 @@ func (w *wizard) user(ctx context.Context) error {
 		if w.set["JARVIS_BROWSER_ENABLED"] == "true" {
 			want = append(want, permissions.BrowserUse)
 		}
+		if w.set["JARVIS_SCREEN_ENABLED"] == "true" {
+			want = append(want, permissions.ScreenControl)
+		}
 		if len(users) == 0 {
 			name := ""
 			if u, err := user.Current(); err == nil {
@@ -570,7 +582,7 @@ func (w *wizard) user(ctx context.Context) error {
 		w.say(tr("You are %s.", "Você é %s."), printable(chosen.Name))
 		// The permissions belong to the user, on every machine; the settings of each machine still say
 		// which tools exist there.
-		for _, p := range []string{permissions.TerminalExec, permissions.CodeRun, permissions.BrowserUse, permissions.MediaUse} {
+		for _, p := range []string{permissions.TerminalExec, permissions.CodeRun, permissions.BrowserUse, permissions.ScreenControl, permissions.MediaUse} {
 			if slices.Contains(want, p) && !slices.Contains(chosen.Permissions, p) {
 				chosen.Permissions = append(chosen.Permissions, p)
 				if err := s.SetUserPermissions(ctx, chosen.ID, chosen.Permissions); err != nil {

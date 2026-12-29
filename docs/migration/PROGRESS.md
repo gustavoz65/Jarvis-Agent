@@ -22,6 +22,7 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 | Vercel | Rede bloqueada aqui; o handler foi testado localmente | Deploy deste repositório |
 | Wake-on-LAN e desligamento | Nenhum computador real disponível | Um gateway na rede de casa |
 | Placa ESP32: Wi-Fi, gravação pelo USB, relé | Nenhuma placa disponível; provado no emulador | [Guia do ESP32](../ESP32.md) com uma placa |
+| Home Assistant e outros serviços MCP | Nenhum disponível aqui; provado com servidores feitos com o SDK oficial | `jarvis connection add` |
 | Vozes da Fish Audio | Rede bloqueada aqui; o formato é o das bibliotecas oficiais deles | `jarvis setup` com uma chave |
 
 ## Como foi verificado (29/12/2026)
@@ -29,6 +30,8 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 - `go vet`, `golangci-lint` e `go test -race ./...`, com PostgreSQL e Chromium reais.
 - `tests/esp32_test.go`: o firmware em um ESP32 emulado contra a API e o worker, por HTTPS.
 - `tests/local_test.go`: instalação, configuração e conversa em uma máquina só, também no Windows.
+- `internal/tools/screen`: Bloco de Notas e uma janela com botões, campos, menu e diálogo, em um Windows real no CI.
+- Conexões MCP por HTTP, por programa local e com login OAuth, contra servidores feitos com o SDK oficial.
 - `tests/e2e_test.go`: os binários do servidor e do gateway juntos, do banco vazio até a lâmpada acesa, incluindo recusa e
   aprovação pelo chat, encerramento limpo e worker morto com `kill -9` no meio de um run.
 - Imagem Docker construída, e a stack do Compose migrou, conversou e gravou um arquivo aprovado.

@@ -14,6 +14,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/tools/code"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/filesystem"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/media"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/screen"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/session"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/terminal"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/web"
@@ -56,6 +57,17 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 		}
 		a.onClose(b.Close)
 		list = append(list, b.Tools()...)
+	}
+	if a.Config.Tools.ScreenEnabled {
+		desktop, err := screen.NewDesktop()
+		if err != nil {
+			return fmt.Errorf("JARVIS_SCREEN_ENABLED: %w", err)
+		}
+		s := &screen.Screen{Desktop: desktop}
+		if vision != nil {
+			s.Eyes = vision
+		}
+		list = append(list, s.Tools()...)
 	}
 	if dir := a.Config.Tools.Workspace; dir != "" {
 		ws, err := filesystem.Open(dir)

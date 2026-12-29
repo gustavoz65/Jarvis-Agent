@@ -111,6 +111,7 @@ type Tools struct {
 	Search          Search
 	Media           Media
 	BrowserEnabled  bool
+	ScreenEnabled   bool
 	ChromePath      string
 	VaultKey        Secret // empty keeps the vault closed
 	LocalServices   bool   // connections may run programs and reach the network of this machine
@@ -220,6 +221,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 				KeepSpeech: int64(r.intRange("JARVIS_SPEECH_KEEP_MB", 0, 0, 100_000)) << 20,
 			},
 			BrowserEnabled: r.boolean("JARVIS_BROWSER_ENABLED", false),
+			ScreenEnabled:  r.boolean("JARVIS_SCREEN_ENABLED", false),
 			ChromePath:     r.str("JARVIS_CHROME_PATH", ""),
 			VaultKey:       Secret(r.str("JARVIS_VAULT_KEY", "")),
 			LocalServices:  r.boolean("JARVIS_CONNECTIONS_LOCAL", false),
