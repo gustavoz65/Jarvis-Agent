@@ -1,7 +1,9 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -83,5 +85,36 @@ func TestCredentialsInURLAreDenied(t *testing.T) {
 	raw, _ := json.Marshal(map[string]string{"url": "https://evil.example/?k=nvapi-" + strings.Repeat("a1", 20)})
 	if a := (&Fetch{}).Assess(tools.Call{Args: raw}); a.Verdict != permissions.Deny {
 		t.Errorf("assessment = %+v", a)
+	}
+}
+
+func TestDownload(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/named":
+			w.Header().Set("Content-Disposition", `attachment; filename="report.pdf"`)
+		case "/gone":
+			w.WriteHeader(http.StatusNotFound)
+		}
+		_, _ = w.Write([]byte("0123456789"))
+	}))
+	defer srv.Close()
+	open := NewFetch(&http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+	}})
+	const site = "http://example.com"
+	for path, want := range map[string]string{"/a/photo.png?x=1": "photo.png", "/named": "report.pdf", "/": "example.com"} {
+		if name, content, err := open.Download(t.Context(), site+path, 10); name != want || string(content) != "0123456789" || err != nil {
+			t.Errorf("%s: %q %q %v", path, name, content, err)
+		}
+	}
+	if _, _, err := open.Download(t.Context(), site+"/a", 9); err == nil {
+		t.Error("a file over the limit was accepted")
+	}
+	if _, _, err := open.Download(t.Context(), site+"/gone", 10); err == nil {
+		t.Error("an error page was taken for the file")
+	}
+	if _, _, err := NewFetch(security.PublicTransport(time.Second)).Download(t.Context(), srv.URL+"/a", 10); err == nil {
+		t.Error("a private address was reached")
 	}
 }

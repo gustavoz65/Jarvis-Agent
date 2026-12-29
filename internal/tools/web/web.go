@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -63,22 +64,9 @@ func (f *Fetch) Execute(ctx context.Context, c tools.Call) (tools.Result, error)
 	if err := c.Bind(&a); err != nil {
 		return tools.Result{}, err
 	}
-	u, err := security.CheckURL(a.URL)
-	if err != nil {
-		return tools.Result{}, tools.Failf(tools.KindDenied, "%v", err)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	resp, err := f.get(ctx, a.URL, "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5")
 	if err != nil {
 		return tools.Result{}, err
-	}
-	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5")
-	resp, err := f.client.Do(req)
-	if errors.Is(err, security.ErrBlockedAddress) {
-		return tools.Result{}, tools.Failf(tools.KindDenied, "that address is not public, so it cannot be fetched")
-	}
-	if err != nil {
-		return tools.Result{}, tools.Failf(tools.KindFailed, "fetch failed: %v", err)
 	}
 	defer resp.Body.Close()
 	kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
@@ -102,6 +90,56 @@ func (f *Fetch) Execute(ctx context.Context, c tools.Call) (tools.Result, error)
 		body += "\n[the page is larger than what was downloaded]"
 	}
 	return tools.Text(head + body), nil
+}
+
+// get opens a public URL. The caller closes the body.
+func (f *Fetch) get(ctx context.Context, raw, accept string) (*http.Response, error) {
+	u, err := security.CheckURL(raw)
+	if err != nil {
+		return nil, tools.Failf(tools.KindDenied, "%v", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", accept)
+	resp, err := f.client.Do(req)
+	if errors.Is(err, security.ErrBlockedAddress) {
+		return nil, tools.Failf(tools.KindDenied, "that address is not public, so it cannot be fetched")
+	}
+	if err != nil {
+		return nil, tools.Failf(tools.KindFailed, "fetch failed: %v", err)
+	}
+	return resp, nil
+}
+
+// Download returns a public file of any kind, for other tools.
+func (f *Fetch) Download(ctx context.Context, raw string, limit int64) (name string, content []byte, err error) {
+	if security.HasSecret(raw) {
+		return "", nil, tools.Failf(tools.KindDenied, "the URL seems to carry a credential")
+	}
+	resp, err := f.get(ctx, raw, "*/*")
+	if err != nil {
+		return "", nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", nil, tools.Failf(tools.KindFailed, "the server answered HTTP %d", resp.StatusCode)
+	}
+	if content, err = io.ReadAll(io.LimitReader(resp.Body, limit+1)); err != nil {
+		return "", nil, tools.Failf(tools.KindFailed, "the download was cut: %v", err)
+	}
+	if int64(len(content)) > limit {
+		return "", nil, tools.Failf(tools.KindFailed, "the file has more than %d bytes", limit)
+	}
+	if _, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
+		return params["filename"], content, nil
+	}
+	if name = path.Base(resp.Request.URL.Path); name == "/" || name == "." {
+		name = resp.Request.URL.Hostname()
+	}
+	return name, content, nil
 }
 
 func readable(kind string) bool {

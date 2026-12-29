@@ -144,6 +144,36 @@ func (w *Workspace) save(p string, content []byte, mode fs.FileMode) error {
 	return nil
 }
 
+// ReadFile returns a file of the workspace, of any kind, for other tools.
+func (w *Workspace) ReadFile(name string, limit int64) ([]byte, error) {
+	name, err := clean(name)
+	if err != nil {
+		return nil, err
+	}
+	f, err := w.root.Open(name)
+	if err != nil {
+		return nil, explain(name, err)
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, errors.Join(err, tools.Failf(tools.KindInvalidArguments, "%s is not a regular file of at most %d bytes", name, limit))
+	}
+	b, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil {
+		return nil, explain(name, err)
+	}
+	return b, nil
+}
+
+// WriteFile replaces a file of the workspace, for other tools.
+func (w *Workspace) WriteFile(name string, content []byte) error {
+	name, err := clean(name)
+	if err != nil {
+		return err
+	}
+	return w.save(name, content, 0o644)
+}
+
 type read struct{ w *Workspace }
 
 type pathArgs struct {
