@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -114,7 +115,7 @@ func TestReadWritePatchSearch(t *testing.T) {
 	if _, kind := f.run("fs.patch", map[string]any{"path": "a.txt", "old": "two", "new": "2"}); kind != "" || f.get("a.txt") != "one\n2\nthree\n" {
 		t.Errorf("patch gave %q (%s)", f.get("a.txt"), kind)
 	}
-	if info, _ := os.Stat(filepath.Join(f.dir, "a.txt")); info.Mode().Perm() != 0o640 {
+	if info, _ := os.Stat(filepath.Join(f.dir, "a.txt")); info.Mode().Perm() != 0o640 && runtime.GOOS != "windows" { // which has no modes
 		t.Errorf("mode changed to %v", info.Mode())
 	}
 	f.put("crlf.txt", "a\r\nb\r\n")
