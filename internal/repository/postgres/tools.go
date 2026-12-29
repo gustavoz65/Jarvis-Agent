@@ -71,11 +71,11 @@ func (s *Store) FullOutput(ctx context.Context, user, session uuid.UUID, callID 
 		WHERE e.user_id = $1 AND r.session_id = $2 AND e.tool_call_id = $3 AND e.finished_at IS NOT NULL ORDER BY e.created_at DESC LIMIT 1`, user, session, callID)
 }
 
-const approvalColumns = `a.id, a.execution_id, a.run_id, a.user_id, a.tool_id, a.arguments, a.args_digest, a.reason, a.status, a.note, a.created_at, a.expires_at, a.decided_at`
+const approvalColumns = `a.id, a.execution_id, a.run_id, a.user_id, a.tool_id, a.arguments, a.args_digest, a.reason, a.status, a.note, a.created_at, a.expires_at, a.decided_at, a.kind, a.answer`
 
 func scanApproval(row pgx.CollectableRow) (permissions.Approval, error) {
 	var a permissions.Approval
-	err := row.Scan(&a.ID, &a.ExecutionID, &a.RunID, &a.UserID, &a.ToolID, &a.Arguments, &a.ArgsDigest, &a.Reason, &a.Status, &a.Note, &a.CreatedAt, &a.ExpiresAt, &a.DecidedAt)
+	err := row.Scan(&a.ID, &a.ExecutionID, &a.RunID, &a.UserID, &a.ToolID, &a.Arguments, &a.ArgsDigest, &a.Reason, &a.Status, &a.Note, &a.CreatedAt, &a.ExpiresAt, &a.DecidedAt, &a.Kind, &a.Answer)
 	return a, err
 }
 
@@ -85,8 +85,8 @@ func (s *Store) RequestApproval(ctx context.Context, l conversation.Lease, e too
 		if err := insertExecution(ctx, tx, e); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO approvals (id, execution_id, run_id, user_id, tool_id, arguments, args_digest, reason, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, a.ID, a.ExecutionID, a.RunID, a.UserID, a.ToolID, jsonText(a.Arguments), a.ArgsDigest, a.Reason, a.ExpiresAt)
+		_, err := tx.Exec(ctx, `INSERT INTO approvals (id, execution_id, run_id, user_id, tool_id, arguments, args_digest, reason, expires_at, kind)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, a.ID, a.ExecutionID, a.RunID, a.UserID, a.ToolID, jsonText(a.Arguments), a.ArgsDigest, a.Reason, a.ExpiresAt, a.Kind)
 		return translate(err)
 	})
 }
@@ -96,6 +96,11 @@ func (s *Store) ApprovalFor(ctx context.Context, execution uuid.UUID) (permissio
 	return one(ctx, s.pool, "approval", scanApproval, `SELECT `+approvalColumns+` FROM approvals a WHERE a.execution_id = $1`, execution)
 }
 
+// Approval implements permissions.Store.
+func (s *Store) Approval(ctx context.Context, user, id uuid.UUID) (permissions.Approval, error) {
+	return one(ctx, s.pool, "approval", scanApproval, `SELECT `+approvalColumns+` FROM approvals a WHERE a.id = $1 AND a.user_id = $2`, id, user)
+}
+
 // Approvals implements permissions.Store.
 func (s *Store) Approvals(ctx context.Context, user uuid.UUID, status permissions.ApprovalStatus) ([]permissions.Approval, error) {
 	return many(ctx, s.pool, "approvals", scanApproval, `SELECT `+approvalColumns+` FROM approvals a
@@ -103,12 +108,12 @@ func (s *Store) Approvals(ctx context.Context, user uuid.UUID, status permission
 }
 
 // DecideApproval implements permissions.Store.
-func (s *Store) DecideApproval(ctx context.Context, user, id uuid.UUID, status permissions.ApprovalStatus, note string) (permissions.Approval, error) {
+func (s *Store) DecideApproval(ctx context.Context, user, id uuid.UUID, d permissions.Settlement) (permissions.Approval, error) {
 	var a permissions.Approval
 	err := s.tx(ctx, func(tx pgx.Tx) error {
 		var err error
-		a, err = one(ctx, tx, "approval", scanApproval, `UPDATE approvals a SET status = $3, note = $4, decided_at = now()
-			WHERE a.id = $1 AND a.user_id = $2 AND a.status = 'pending' AND a.expires_at > now() RETURNING `+approvalColumns, id, user, status, note)
+		a, err = one(ctx, tx, "approval", scanApproval, `UPDATE approvals a SET status = $3, note = $4, answer = $5, decided_at = now()
+			WHERE a.id = $1 AND a.user_id = $2 AND a.status = 'pending' AND a.expires_at > now() RETURNING `+approvalColumns, id, user, d.Status, d.Note, d.Answer)
 		if errors.Is(err, apperr.ErrNotFound) {
 			if _, err := one(ctx, tx, "approval", scanApproval, `SELECT `+approvalColumns+` FROM approvals a WHERE a.id = $1 AND a.user_id = $2`, id, user); err != nil {
 				return err
@@ -121,7 +126,7 @@ func (s *Store) DecideApproval(ctx context.Context, user, id uuid.UUID, status p
 		if err := wakeRun(ctx, tx, a.RunID); err != nil {
 			return err
 		}
-		return audit(ctx, tx, user, "user", "approval_"+string(status), a.ToolID, map[string]any{"approval": a.ID, "note": note})
+		return audit(ctx, tx, user, "user", "approval_"+string(d.Status), a.ToolID, map[string]any{"approval": a.ID, "note": d.Note})
 	})
 	return a, err
 }

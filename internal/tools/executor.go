@@ -198,6 +198,13 @@ func (x *Executor) run(ctx context.Context, r Request) (Outcome, error) {
 			return x.finish(ctx, r.Lease, e, exec, StatusUnknown, "", Failf(KindUnknownOutcome,
 				"the process stopped while this call was running, so it may or may not have taken effect. Check the current state before trying it again"))
 		}
+		if asksUser(e) {
+			a, err := x.store.ApprovalFor(ctx, exec.ID)
+			if err != nil {
+				return Outcome{}, err
+			}
+			call.Answer = a.Answer
+		}
 		return x.execute(ctx, r.Lease, e, exec, call)
 	}
 	if seen { // waiting for approval
@@ -234,7 +241,15 @@ func assess(e *entry, c Call) Assessment {
 	return Assessment{}
 }
 
+func asksUser(e *entry) bool { _, ok := e.tool.(Questioner); return ok }
+
 func (x *Executor) decide(ctx context.Context, e *entry, call Call) (permissions.Decision, error) {
+	if asksUser(e) {
+		if !call.Principal.Attended {
+			return permissions.Decision{Verdict: permissions.Deny, Reason: "nobody is present to answer; decide with what you have and state the assumption"}, nil
+		}
+		return permissions.Decision{Verdict: permissions.Ask, Reason: "the agent has a question"}, nil
+	}
 	rule, err := x.store.Rule(ctx, call.Principal.UserID, e.def.ID)
 	if err != nil {
 		return permissions.Decision{}, err
@@ -246,7 +261,11 @@ func (x *Executor) decide(ctx context.Context, e *entry, call Call) (permissions
 
 func (x *Executor) ask(ctx context.Context, r Request, e *entry, exec Execution, reason string) error {
 	exec.Status = StatusWaiting
-	a := permissions.Approval{ID: uuid.Must(uuid.NewV7()), ExecutionID: exec.ID, RunID: exec.RunID, UserID: exec.UserID, ToolID: e.def.ID,
+	kind := permissions.Action
+	if asksUser(e) {
+		kind = permissions.QuestionAsked
+	}
+	a := permissions.Approval{ID: uuid.Must(uuid.NewV7()), Kind: kind, ExecutionID: exec.ID, RunID: exec.RunID, UserID: exec.UserID, ToolID: e.def.ID,
 		Arguments: exec.Args, ArgsDigest: exec.ArgsDigest, Reason: reason, Status: permissions.Pending, ExpiresAt: time.Now().Add(x.approvalTTL)}
 	if err := x.store.RequestApproval(ctx, r.Lease, exec, a); err != nil {
 		return err
@@ -276,7 +295,10 @@ func (x *Executor) afterApproval(ctx context.Context, r Request, e *entry, exec 
 		if err := x.store.StartExecution(ctx, r.Lease, exec.ID); err != nil {
 			return Outcome{}, err
 		}
+		call.Answer = a.Answer
 		return x.execute(ctx, r.Lease, e, exec, call)
+	case a.Status == permissions.Denied && a.Kind == permissions.QuestionAsked:
+		return x.finish(ctx, r.Lease, e, exec, StatusDenied, "", Failf(KindDenied, "the user chose not to answer. Go on with what you have, or say what you cannot do without it"))
 	case a.Status == permissions.Denied:
 		msg := "the user denied this action"
 		if a.Note != "" {

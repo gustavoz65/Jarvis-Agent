@@ -41,7 +41,7 @@ type Hit struct {
 
 // Tools returns the session tools. terms splits a query into searchable words.
 func Tools(s Store, terms func(string) []string) []tools.Tool {
-	return []tools.Tool{&output{s}, &plan{s}, &search{s, terms}}
+	return []tools.Tool{&output{s}, &plan{s}, &search{s, terms}, Ask{}}
 }
 
 type output struct{ store Store }

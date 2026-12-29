@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 
@@ -108,20 +109,42 @@ func (s *Service) listApprovals(ctx context.Context, c identity.Caller, r ListAp
 
 // DecideApprovalRequest answers an approval.
 type DecideApprovalRequest struct {
-	ID       uuid.UUID `path:"id" json:"-"`
-	Decision string    `json:"decision"` // approve or deny
-	Note     string    `json:"note"`     // shown to the model when denied
+	ID       uuid.UUID            `path:"id" json:"-"`
+	Decision string               `json:"decision"` // approve or deny; answer or deny for a question
+	Note     string               `json:"note"`     // shown to the model when denied
+	Answers  []permissions.Answer `json:"answers"`  // one for each question, in order
 }
 
 func (s *Service) decideApproval(ctx context.Context, c identity.Caller, r DecideApprovalRequest) (permissions.Approval, error) {
-	status, ok := map[string]permissions.ApprovalStatus{"approve": permissions.Approved, "deny": permissions.Denied}[r.Decision]
-	if !ok {
-		return permissions.Approval{}, apperr.Invalidf("decision must be approve or deny")
+	pending, err := s.Permissions.Approval(ctx, c.User.ID, r.ID)
+	if err != nil {
+		return permissions.Approval{}, err
+	}
+	yes := "approve"
+	if pending.Kind == permissions.QuestionAsked {
+		yes = "answer"
+	}
+	d := permissions.Settlement{Note: r.Note}
+	switch r.Decision {
+	case yes:
+		d.Status = permissions.Approved
+	case "deny":
+		d.Status = permissions.Denied
+	default:
+		return permissions.Approval{}, apperr.Invalidf("decision must be %s or deny", yes)
+	}
+	if r.Decision == "answer" {
+		if err := permissions.CheckAnswers(pending.Arguments, r.Answers); err != nil {
+			return permissions.Approval{}, err
+		}
+		if d.Answer, err = json.Marshal(r.Answers); err != nil {
+			return permissions.Approval{}, err
+		}
 	}
 	if len(r.Note) > 1000 {
 		return permissions.Approval{}, apperr.Invalidf("the note has at most 1000 characters")
 	}
-	a, err := s.Permissions.DecideApproval(ctx, c.User.ID, r.ID, status, r.Note)
+	a, err := s.Permissions.DecideApproval(ctx, c.User.ID, r.ID, d)
 	if err == nil {
 		s.Runner.Wake()
 	}

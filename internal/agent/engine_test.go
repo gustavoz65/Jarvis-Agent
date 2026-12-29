@@ -284,13 +284,13 @@ func TestApprovalSurvivesTheProcess(t *testing.T) {
 	if err != nil || len(pending) != 1 || string(pending[0].Arguments) != `{"x": "1"}` {
 		t.Fatalf("pending %+v err %v", pending, err)
 	}
-	if _, err := w.store.DecideApproval(t.Context(), uuid.New(), pending[0].ID, permissions.Approved, ""); !errors.Is(err, apperr.ErrNotFound) {
+	if _, err := w.store.DecideApproval(t.Context(), uuid.New(), pending[0].ID, permissions.Settlement{Status: permissions.Approved, Note: ""}); !errors.Is(err, apperr.ErrNotFound) {
 		t.Errorf("another user decided: %v", err)
 	}
-	if _, err := w.store.DecideApproval(t.Context(), w.user.ID, pending[0].ID, permissions.Approved, ""); err != nil {
+	if _, err := w.store.DecideApproval(t.Context(), w.user.ID, pending[0].ID, permissions.Settlement{Status: permissions.Approved, Note: ""}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.store.DecideApproval(t.Context(), w.user.ID, pending[0].ID, permissions.Denied, ""); !errors.Is(err, apperr.ErrConflict) {
+	if _, err := w.store.DecideApproval(t.Context(), w.user.ID, pending[0].ID, permissions.Settlement{Status: permissions.Denied, Note: ""}); !errors.Is(err, apperr.ErrConflict) {
 		t.Errorf("second decision: %v", err)
 	}
 	w.pass(run, conversation.RunSucceeded, agent.StopCompleted)
@@ -302,7 +302,7 @@ func TestApprovalSurvivesTheProcess(t *testing.T) {
 	run = w.start("again")
 	w.pass(run, conversation.RunWaitingApproval, agent.StopApproval)
 	pending, _ = w.store.Approvals(t.Context(), w.user.ID, permissions.Pending)
-	if _, err := w.store.DecideApproval(t.Context(), w.user.ID, pending[0].ID, permissions.Denied, "use x=3"); err != nil {
+	if _, err := w.store.DecideApproval(t.Context(), w.user.ID, pending[0].ID, permissions.Settlement{Status: permissions.Denied, Note: "use x=3"}); err != nil {
 		t.Fatal(err)
 	}
 	w.pass(run, conversation.RunSucceeded, agent.StopCompleted)

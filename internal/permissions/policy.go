@@ -114,6 +114,7 @@ const (
 // Approval asks the user about one exact call. The digest binds it to the arguments shown.
 type Approval struct {
 	ID          uuid.UUID       `json:"id"`
+	Kind        Kind            `json:"kind"`
 	ExecutionID uuid.UUID       `json:"-"`
 	RunID       uuid.UUID       `json:"run_id"`
 	UserID      uuid.UUID       `json:"-"`
@@ -123,9 +124,17 @@ type Approval struct {
 	Reason      string          `json:"reason"`
 	Status      ApprovalStatus  `json:"status"`
 	Note        string          `json:"note,omitempty"`
+	Answer      json.RawMessage `json:"answers,omitempty"`
 	CreatedAt   time.Time       `json:"created_at"`
 	ExpiresAt   time.Time       `json:"expires_at"`
 	DecidedAt   *time.Time      `json:"decided_at,omitempty"`
+}
+
+// Settlement is what the user decided about an approval.
+type Settlement struct {
+	Status ApprovalStatus
+	Note   string
+	Answer json.RawMessage // for a question
 }
 
 // Rule is a user's standing verdict for a tool.
@@ -142,7 +151,8 @@ type Store interface {
 	Rules(ctx context.Context, user uuid.UUID) ([]Rule, error)
 	Approvals(ctx context.Context, user uuid.UUID, status ApprovalStatus) ([]Approval, error)
 	// DecideApproval settles a pending approval and requeues its run. A second decision is a conflict.
-	DecideApproval(ctx context.Context, user, id uuid.UUID, status ApprovalStatus, note string) (Approval, error)
+	DecideApproval(ctx context.Context, user, id uuid.UUID, d Settlement) (Approval, error)
+	Approval(ctx context.Context, user, id uuid.UUID) (Approval, error)
 }
 
 // ParseVerdict validates a verdict that came from outside.

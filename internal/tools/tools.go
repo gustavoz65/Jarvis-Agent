@@ -64,6 +64,7 @@ type Call struct {
 	ID        string // unique in the run; use it as an idempotency key together with the run ID
 	Args      json.RawMessage
 	Principal permissions.Principal
+	Answer    json.RawMessage // what the user answered to a Questioner
 }
 
 // Bind decodes the arguments into v. They already passed the schema.
@@ -111,6 +112,10 @@ type Assessment struct {
 	ReadOnly bool                // these arguments change nothing
 	Reason   string
 }
+
+// Questioner is implemented by tools whose call is a question to the user. The call waits for the
+// answers, whatever the rules say, and then runs with them in Call.Answer.
+type Questioner interface{ AsksUser() }
 
 // Scoper is implemented by Scoped tools.
 type Scoper interface {

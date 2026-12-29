@@ -195,6 +195,8 @@ func TestWholeSystem(t *testing.T) {
 			return testllm.Use("device_turn_on", map[string]any{"device": "lamp"})
 		case last.Role == "tool":
 			return testllm.Say("Finished: %s", last.Content)
+		case strings.Contains(last.Content, "party"):
+			return testllm.Use("user_ask", map[string]any{"questions": []any{map[string]any{"question": "Which day?", "choices": []string{"Monday", "Friday"}}, map[string]any{"question": "For whom?"}}})
 		case strings.Contains(last.Content, "note and lamp"):
 			return testllm.Use("fs_write", map[string]any{"path": "note.txt", "content": "remember the lamp"})
 		case strings.Contains(last.Content, "lamp"):
@@ -239,6 +241,9 @@ func TestWholeSystem(t *testing.T) {
 	if out := s.cli("y\ny\n", "chat", "-m", "note and lamp please"); !strings.Contains(out, `"observed_state":"on"`) || !lit.Load() {
 		t.Errorf("allowed, lamp on = %v: %s", lit.Load(), out)
 	}
+	if out := s.cli("2\nfor Bia\n", "chat", "-m", "plan the party"); !strings.Contains(out, "2. Friday") || !strings.Contains(out, `"choices":["Friday"]`) || !strings.Contains(out, `"text":"for Bia"`) {
+		t.Errorf("question: %s", out)
+	}
 	if b, _ := os.ReadFile(filepath.Join(workspace, "note.txt")); string(b) != "remember the lamp" {
 		t.Errorf("note: %q", b)
 	}
@@ -248,7 +253,7 @@ func TestWholeSystem(t *testing.T) {
 	for _, e := range log.Data {
 		actions = append(actions, e.Action)
 	}
-	if got := strings.Join(actions, " "); !strings.Contains(got, "approval_denied") || strings.Count(got, "approval_approved") != 2 || !strings.Contains(got, "gateway_created") {
+	if got := strings.Join(actions, " "); !strings.Contains(got, "approval_denied") || strings.Count(got, "approval_approved") != 3 || !strings.Contains(got, "gateway_created") {
 		t.Errorf("audit: %s", got)
 	}
 	for _, p := range []*process{gateway, worker, api} {

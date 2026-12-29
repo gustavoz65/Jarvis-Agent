@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -281,6 +283,12 @@ func (c *chatter) approve(ctx context.Context, run string) error {
 		if a.RunID.String() != run {
 			continue
 		}
+		if a.Kind == permissions.QuestionAsked {
+			if err := c.answer(ctx, a); err != nil {
+				return err
+			}
+			continue
+		}
 		var pretty bytes.Buffer
 		if json.Indent(&pretty, a.Arguments, "  ", "  ") != nil {
 			pretty.Write(a.Arguments)
@@ -313,4 +321,47 @@ func printable(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// answer shows the questions of the agent and sends what the user says. An empty line skips one.
+func (c *chatter) answer(ctx context.Context, a permissions.Approval) error {
+	var asked struct{ Questions []permissions.Question }
+	if err := json.Unmarshal(a.Arguments, &asked); err != nil {
+		return err
+	}
+	answers := make([]permissions.Answer, len(asked.Questions))
+	for i, q := range asked.Questions {
+		fmt.Fprintf(c.env.out, "\n%s\n", printable(q.Question))
+		for n, choice := range q.Choices {
+			fmt.Fprintf(c.env.out, "  %d. %s\n", n+1, printable(choice))
+		}
+		prompt := "Answer: "
+		switch {
+		case q.Multiple:
+			prompt = "Numbers separated by commas, or your own words: "
+		case len(q.Choices) > 0:
+			prompt = "Number, or your own words: "
+		}
+		line, err := c.ask(ctx, prompt)
+		if err != nil {
+			return err
+		}
+		answers[i] = pick(q, line)
+	}
+	return c.api.call(ctx, http.MethodPost, "/v1/approvals/"+a.ID.String(), map[string]any{"decision": "answer", "answers": answers}, nil)
+}
+
+// pick reads numbers as choices, and anything else as text.
+func pick(q permissions.Question, line string) permissions.Answer {
+	var picked []string
+	for field := range strings.FieldsFuncSeq(line, func(r rune) bool { return r == ',' || r == ' ' }) {
+		n, err := strconv.Atoi(field)
+		if err != nil || n < 1 || n > len(q.Choices) || (len(picked) > 0 && !q.Multiple) {
+			return permissions.Answer{Text: line}
+		}
+		if !slices.Contains(picked, q.Choices[n-1]) {
+			picked = append(picked, q.Choices[n-1])
+		}
+	}
+	return permissions.Answer{Choices: picked}
 }
