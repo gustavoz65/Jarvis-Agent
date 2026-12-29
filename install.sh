@@ -69,13 +69,13 @@ from_release() {
 }
 
 from_source() {
-	has go || return 1
+	has go && has git || return 1
 	say "Building from the source; the first time takes a few minutes…"
+	set -- clone --quiet --depth 1 "https://github.com/$repo.git" "$work/src"
 	if signed_in; then
-		gh repo clone "$repo" "$work/src" -- --quiet --depth 1
-	else
-		git clone --quiet --depth 1 "https://github.com/$repo.git" "$work/src"
-	fi || return 1
+		set -- -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"
+	fi
+	GIT_TERMINAL_PROMPT=0 git "$@" || return 1
 	commit=$(git -C "$work/src" rev-parse --short HEAD)
 	mkdir "$work/bin"
 	(cd "$work/src" && CGO_ENABLED=0 go build -trimpath -o "$work/bin/" \
@@ -85,7 +85,7 @@ from_source() {
 if ! from_release; then
 	case $version in latest | source) ;; *) fail "there is no release $version for $os/$arch, or it is not accessible" ;; esac
 	from_source || fail "no release is accessible and the source could not be built.
-  The repository may be private: sign in with 'gh auth login'. To build, install Go (go.dev/dl)."
+  The repository may be private: sign in with 'gh auth login'. To build, install Go (go.dev/dl) and Git."
 fi
 
 mkdir -p "$dir"

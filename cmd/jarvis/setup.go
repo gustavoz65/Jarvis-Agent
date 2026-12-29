@@ -245,7 +245,10 @@ func (w *wizard) prepare(ctx context.Context) error {
 
 func (w *wizard) localDatabase(ctx context.Context) error {
 	w.heading(tr("Database", "Banco de dados"))
-	w.busy(tr("starting the database; the first time downloads it", "subindo o banco; na primeira vez ele é baixado"))
+	if err := download(ctx, databaseImage, w.interactive()); err != nil {
+		return err
+	}
+	w.busy(tr("starting the database", "subindo o banco"))
 	address, err := ensureDatabase(ctx)
 	w.rest()
 	if err != nil {
@@ -258,8 +261,8 @@ func (w *wizard) localDatabase(ctx context.Context) error {
 func (w *wizard) localModel(ctx context.Context) error {
 	w.heading(tr("Model", "Modelo"))
 	w.options([]string{
-		tr("On this machine, with Ollama. Nothing leaves it, but it needs memory and is slower without a graphics card.",
-			"Nesta máquina, com o Ollama. Nada sai dela, mas precisa de memória e é mais lento sem placa de vídeo."),
+		tr("On this machine, with Ollama. Nothing leaves it, but it needs memory, is slower without a graphics card, and downloads about 10 GB.",
+			"Nesta máquina, com o Ollama. Nada sai dela, mas precisa de memória, é mais lento sem placa de vídeo e baixa uns 10 GB."),
 		tr("From a service, with a key. Only the data stays here.", "De um serviço, com uma chave. Só os dados ficam aqui."),
 	})
 	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), "1", "1", "2")
@@ -269,7 +272,10 @@ func (w *wizard) localModel(ctx context.Context) error {
 	if choice == "2" {
 		return w.model(ctx)
 	}
-	w.busy(tr("starting Ollama; the first time downloads it", "subindo o Ollama; na primeira vez ele é baixado"))
+	if err := download(ctx, modelImage, w.interactive()); err != nil {
+		return err
+	}
+	w.busy(tr("starting Ollama", "subindo o Ollama"))
 	address, err := ensureOllama(ctx)
 	w.rest()
 	if err != nil {

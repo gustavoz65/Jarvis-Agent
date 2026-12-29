@@ -47,11 +47,12 @@
     }
 
     function Install-Source {
-        if (-not (Test-Command 'go')) { return $false }
+        if (-not (Test-Command 'go') -or -not (Test-Command 'git')) { return $false }
         Write-Host 'Building from the source; the first time takes a few minutes...'
         $src = Join-Path $work 'src'
-        $cloned = if ($signedIn) { Invoke-Quiet { gh repo clone $repo $src -- --quiet --depth 1 } } else { Invoke-Quiet { git clone --quiet --depth 1 "https://github.com/$repo.git" $src } }
-        if (-not $cloned) { return $false }
+        $login = if ($signedIn) { @('-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential') } else { @() }
+        $env:GIT_TERMINAL_PROMPT = '0'
+        if (-not (Invoke-Quiet { git @login clone --quiet --depth 1 "https://github.com/$repo.git" $src })) { return $false }
         Push-Location $src
         try {
             $commit = git rev-parse --short HEAD

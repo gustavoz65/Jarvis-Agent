@@ -51,6 +51,21 @@ func dockerReady(ctx context.Context) error {
 	return nil
 }
 
+// download fetches an image that this machine does not have. Docker draws the progress when there is
+// somebody to see it.
+func download(ctx context.Context, image string, show bool) error {
+	if exists(ctx, "image", image) {
+		return nil
+	}
+	if !show {
+		_, err := docker(ctx, nil, "pull", "--quiet", image)
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "docker", "pull", image) //nolint:gosec // an image of this file
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
 func exists(ctx context.Context, kind, name string) bool {
 	_, err := docker(ctx, nil, kind, "inspect", name)
 	return err == nil
