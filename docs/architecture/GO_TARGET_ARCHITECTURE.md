@@ -1,7 +1,7 @@
 # Arquitetura alvo em Go
 
-O código fica em [`jarvis/`](../../jarvis), um módulo Go independente dentro do fork
-([ADR 0001](../adr/0001-modulo-go-em-subdiretorio.md)). É um monólito modular: um repositório, um
+O código é um módulo Go na raiz do repositório
+([ADR 0009](../adr/0009-repositorio-proprio.md)). É um monólito modular: um repositório, um
 esquema de banco e quatro binários que compartilham a mesma composição.
 
 ## Visão geral

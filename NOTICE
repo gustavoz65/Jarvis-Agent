@@ -1,7 +1,7 @@
 Jarvis
 Copyright (c) 2026 the Jarvis contributors
 
-Jarvis is a re-engineering in Go of Hermes Agent and lives in a fork of it.
+Jarvis is a re-engineering in Go of Hermes Agent (https://github.com/NousResearch/hermes-agent).
 
   Hermes Agent
   Copyright (c) 2025 Nous Research

@@ -1,6 +1,6 @@
 # ADR 0001: Módulo Go em `jarvis/`
 
-**Status:** aceito · 29/12/2026
+**Status:** substituído pelo [ADR 0009](0009-repositorio-proprio.md) · 29/12/2026
 
 ## Contexto
 

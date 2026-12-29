@@ -1,15 +1,16 @@
 # Jarvis
 
 Agente de IA pessoal em Go: conversa, usa ferramentas, lembra, trabalha em segundo plano e controla
-dispositivos da casa. É a reengenharia do núcleo do [Hermes Agent](../README.md); o Python continua no
-repositório e não é usado por este módulo.
+dispositivos da casa. É a reengenharia do núcleo do [Hermes Agent](https://github.com/NousResearch/hermes-agent),
+escrito em Python. Nenhum código Python é usado aqui; a referência para comparação é o
+[fork](https://github.com/gustavoz65/hermes-agent).
 
 | Quero saber | Leia |
 |---|---|
-| O que já funciona e o que falta | [Paridade](../docs/migration/FEATURE_PARITY.md) e [progresso](../docs/migration/PROGRESS.md) |
-| Como está organizado | [Arquitetura](../docs/architecture/GO_TARGET_ARCHITECTURE.md) |
-| Como um run é executado | [Agent Engine](../docs/architecture/AGENT_ENGINE.md) |
-| O que protege o sistema | [Modelo de segurança](../docs/architecture/SECURITY_MODEL.md) |
+| O que já funciona e o que falta | [Paridade](docs/migration/FEATURE_PARITY.md) e [progresso](docs/migration/PROGRESS.md) |
+| Como está organizado | [Arquitetura](docs/architecture/GO_TARGET_ARCHITECTURE.md) |
+| Como um run é executado | [Agent Engine](docs/architecture/AGENT_ENGINE.md) |
+| O que protege o sistema | [Modelo de segurança](docs/architecture/SECURITY_MODEL.md) |
 
 ## Começar com Docker
 
@@ -84,11 +85,11 @@ JARVIS_URL=https://sua-api JARVIS_GATEWAY_TOKEN=jvg_... JARVIS_GATEWAY_CONFIG=ca
 ```
 
 O formato de `casa.yaml` e o contrato para aparelhos próprios (ESP32) estão em
-[Protocolo de dispositivos](../docs/architecture/DEVICE_PROTOCOL.md).
+[Protocolo de dispositivos](docs/architecture/DEVICE_PROTOCOL.md).
 
 ## Vercel e Neon
 
-`vercel.json` publica o mesmo handler como função; use `jarvis/` como diretório raiz do projeto.
+`vercel.json` publica o mesmo handler como função.
 **Este caminho foi testado só localmente**, chamando o handler: nenhum deploy real foi feito.
 
 - Configure `DATABASE_URL` (a string com pool do Neon) e `NVIDIA_API_KEY` no projeto. Rode

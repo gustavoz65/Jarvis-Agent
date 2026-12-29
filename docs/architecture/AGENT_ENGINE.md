@@ -1,6 +1,6 @@
 # Agent Engine
 
-Pacote `jarvis/internal/agent`. O motor recebe um **run** (uma execução dentro de uma sessão) e o leva
+Pacote `internal/agent`. O motor recebe um **run** (uma execução dentro de uma sessão) e o leva
 até um estado terminal ou de espera. Todo o estado que importa está no banco; a memória do processo
 pode sumir a qualquer momento.
 

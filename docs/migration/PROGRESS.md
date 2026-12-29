@@ -19,7 +19,7 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 |---|---|---|
 | Kimi K3.1 Pro pela NVIDIA | Falta a chave neste ambiente | `JARVIS_LIVE_TEST=1 NVIDIA_API_KEY=… go test -run Live ./internal/llm/nvidia` e uma conversa pela CLI |
 | Neon | Rede bloqueada aqui; os testes usam PostgreSQL 16 local e o Compose usa o 17 | `jarvis migrate` e a API apontando para ele |
-| Vercel | Rede bloqueada aqui; o handler foi testado localmente | Deploy com `jarvis/` como raiz |
+| Vercel | Rede bloqueada aqui; o handler foi testado localmente | Deploy deste repositório |
 | Wake-on-LAN e desligamento | Nenhum computador real disponível | Um gateway na rede de casa |
 
 ## Como foi verificado (29/12/2026)
@@ -31,7 +31,8 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 
 ## Remoção do Python
 
-Nada foi removido. O critério do [plano](MIGRATION_PLAN.md#quando-remover-python) exige validação com
+Vale para o [fork](https://github.com/gustavoz65/hermes-agent), onde o Python continua; aqui só há Go.
+Nada foi removido lá. O critério do [plano](MIGRATION_PLAN.md#quando-remover-python) exige validação com
 provedor real, e o Python restante (`gateway`, `cron`, `hermes_cli`) importa os componentes já reescritos.
 
 ## Verificado sobre o ambiente externo (29/12/2026)

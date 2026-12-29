@@ -1,6 +1,6 @@
 # Memory Engine
 
-Pacote `jarvis/internal/memory` e compactação em `jarvis/internal/contextwindow`.
+Pacote `internal/memory` e compactação em `internal/contextwindow`.
 
 ## Camadas
 

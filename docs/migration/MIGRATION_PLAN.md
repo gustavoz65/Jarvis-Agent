@@ -28,7 +28,7 @@ componente Go equivalente esteja implementado, testado e validado contra um prov
 | Limite de duração em serverless | Run cortado no meio | Fatias e retomada; worker independente |
 | Efeito duplicado após queda | Dano real (desligar, apagar) | Registro antes de executar; efeito desconhecido não é repetido |
 | Regex de shell do Hermes não portáveis para RE2 | Lacuna de segurança | Análise pela árvore sintática com política de negar o desconhecido |
-| Divergir do upstream | Conflitos ao sincronizar | Go isolado em `jarvis/`; nada do Python é alterado |
+| Divergir do upstream | Conflitos ao sincronizar | Go em repositório próprio; o fork não é alterado |
 
 ## Dependências externas
 

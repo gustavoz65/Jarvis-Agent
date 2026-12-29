@@ -1,6 +1,6 @@
 # Tool Engine
 
-Pacote `jarvis/internal/tools`.
+Pacote `internal/tools`.
 
 ```go
 type Tool interface {

@@ -4,6 +4,9 @@ Análise feita sobre o commit `b0f071dd` (versão 1.0.6). Cada afirmação cita 
 comportamento está implementado; o que só foi encontrado na documentação do projeto está marcado
 com _(doc)_.
 
+Os caminhos citados são do repositório do Hermes, não deste:
+[código no commit analisado](https://github.com/gustavoz65/hermes-agent/tree/b0f071ddd9998a78116cf9cadaceb3826ee70388).
+
 ## 1. Escala
 
 | Área | Linhas de Python (sem testes) | Papel |
