@@ -215,9 +215,9 @@ func (a *App) abilitySection(ctx context.Context, u identity.User, s conversatio
 			off = append(off, o.what)
 		}
 	}
-	text := "# What you are for\nYou are the agent of the user's computer and home: you do work here, and you control the devices of the home.\n" + home
+	text := "# What you are for\nYou are the agent of the user's computer and home: you do work here, and you control the devices of the home.\n\n" + home
 	if len(off) > 0 {
-		text += "\nYou can also do these, but they are off in this conversation: " + strings.Join(off, ", ") + ". The user turns them on with `jarvis setup`. Say so when a request needs one of them, instead of saying that you cannot."
+		text += "\n\nThese abilities of yours are turned off now: " + strings.Join(off, ", ") + ". When a request needs one, tell the user to turn it on with `jarvis setup`."
 	}
 	return text, nil
 }

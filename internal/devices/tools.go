@@ -41,8 +41,8 @@ func (s *Service) PromptSection(ctx context.Context, user uuid.UUID) (string, er
 		return "", err
 	}
 	if len(all) == 0 {
-		return "No device is connected yet. You support turning computers of the network on, off and on again, and devices such as a lamp or an outlet that answer HTTP on the local network. " +
-			"When the user wants one, tell them to run `jarvis device add` in a terminal and then open a new conversation.", nil
+		return "You control computers (on, off, restart) and devices such as lamps and outlets that answer HTTP on the local network. None is connected yet, so you have no tool for them in this conversation. " +
+			"When the user asks about their home, a computer or a light, answer: yes, you do that, and the first step is to connect it by running `jarvis device add` in a terminal and opening a new conversation. Never answer that you cannot control devices.", nil
 	}
 	var b strings.Builder
 	b.WriteString("Devices connected now, which you control with the computer and device tools:")
