@@ -71,6 +71,7 @@ Se a sua versão ainda não tem `jarvis update`, rode de novo o comando de insta
 | `jarvis device` | Os aparelhos; `add` conecta um |
 | `jarvis connection` | Os serviços conectados por MCP; `add` conecta um |
 | `jarvis vault` | Os logins que ele pode usar no navegador, sem ver a senha; `add` guarda um |
+| `jarvis skill` | Os procedimentos que ele aprendeu e propôs; `aprovar` deixa ele usar |
 | `jarvis rules` | O que ele faz sem perguntar; `remove` volta a perguntar |
 | `jarvis help` | Todos os comandos |
 

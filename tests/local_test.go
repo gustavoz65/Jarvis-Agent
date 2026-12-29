@@ -35,6 +35,8 @@ func TestOneMachine(t *testing.T) {
 			return testllm.Use("terminal_run", map[string]any{"command": "echo made by a shell | tee made.txt"})
 		} else if strings.Contains(last.Content, "lamp") {
 			return testllm.Use("device_turn_on", map[string]any{"device": "lamp"})
+		} else if strings.Contains(last.Content, "teach") {
+			return testllm.Use("skill_propose", map[string]any{"name": "water-plants", "description": "How to water", "content": "# Water\n\nOnly in the morning.", "reason": "it repeats"})
 		} else if strings.Contains(last.Content, "gate") {
 			return testllm.Use("connection_call", map[string]any{"connection": "house", "tool": "open_gate"})
 		} else if strings.Contains(last.Content, "what are you for") {
@@ -124,6 +126,21 @@ func TestOneMachine(t *testing.T) {
 		t.Errorf("the agent does not know the lamp: %s", out)
 	}
 	s.cli("", "device", "remove", "lamp")
+	if out := s.cli("teach yourself\n/quit\n") + s.cli("", "skill"); !strings.Contains(out, "water-plants  How to water") || !strings.Contains(out, "waits for your review") {
+		t.Errorf("a proposed skill: %s", out)
+	}
+	if out := s.cli("n\n", "skill", "approve", "water-plants") + s.cli("", "skill"); !strings.Contains(out, "Only in the morning.") || strings.Contains(out, "in use") {
+		t.Errorf("a skill that was read and not approved: %s", out)
+	}
+	if out := s.cli("y\n", "skill", "approve", "water-plants") + s.cli("", "skill"); !strings.Contains(out, "in use") {
+		t.Errorf("an approved skill: %s", out)
+	}
+	if out := s.cli("", "skill", "remove", "water-plants") + s.cli("", "skill"); !strings.Contains(out, "It wrote none yet") {
+		t.Errorf("a removed skill: %s", out)
+	}
+	if _, errOut, err := s.try("", "skill", "approve", "nothing"); err == nil || !strings.Contains(errOut, "there is no") {
+		t.Errorf("a skill that does not exist: %v %s", err, errOut)
+	}
 	house := mcp.NewServer(&mcp.Implementation{Name: "house", Version: "1"}, nil)
 	mcp.AddTool(house, &mcp.Tool{Name: "open_gate", Description: "Open the gate."}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "the gate is open"}}}, nil, nil

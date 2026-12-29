@@ -96,7 +96,7 @@ equivalente parcial e 2 não têm.
 | `memory`, `session_search`, `todo_list` | `memory.manage` e `memory.search`, `session.search`, `todo.update` | ✅ |
 | `skills_list`, `skill_view` | `skill.list`, `skill.view` | ✅ |
 | `delegate_task`, `cronjob_manage` | `agent.delegate`, `schedule.manage` | ✅ |
-| `skill_manage` | `skill.propose` | 🟡 o agente só propõe; quem ativa é o usuário |
+| `skill_manage` | `skill.propose` | 🟡 o agente só propõe; quem lê e ativa é o usuário, com `jarvis skill` |
 | `browser_exec` | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type`, `browser.script` | ✅ o código livre é JavaScript na página, com aprovação; com `code.run` se junta a Python |
 | `web_search` | `web.search` | ✅ SearXNG, Brave ou Tavily |
 | `execute_code` | `code.run` | ✅ sempre em sandbox; cada execução começa do zero |

@@ -73,5 +73,5 @@ func (t *proposeTool) Execute(ctx context.Context, c tools.Call) (tools.Result, 
 	if err != nil {
 		return tools.Result{}, err
 	}
-	return tools.JSON(map[string]any{"skill": v.Name, "version": v.Number, "status": v.Status, "note": "Waiting for the user's review. You cannot use it yet."}), nil
+	return tools.JSON(map[string]any{"skill": v.Name, "version": v.Number, "status": v.Status, "note": "Waiting for the user's review, with `jarvis skill`. You cannot use it yet."}), nil
 }

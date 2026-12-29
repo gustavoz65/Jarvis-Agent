@@ -37,6 +37,7 @@ func commands() map[string]command {
 		"board":        {"[CARD [ACTION TEXT]]", "show the board, a card, or act on one", interruptible(boardCommand)},
 		"device":       {"[add | remove NAME]", "the computers and devices the agent controls", interruptible(deviceCommand)},
 		"connection":   {"[add | refresh NAME | remove NAME]", "services the agent uses through MCP, such as Home Assistant", interruptible(connectionCommand)},
+		"skill":        {"[NAME | approve NAME | reject NAME | remove NAME]", "the procedures the agent wrote, which wait for your review", interruptible(skillCommand)},
 		"rules":        {"[remove RULE]", "what runs without asking, or never runs, because you said so", interruptible(rulesCommand)},
 		"vault":        {"[add | remove NAME]", "the logins the agent may use without seeing the password", interruptible(vaultCommand)},
 		"setup":        {"", "configure this machine", setup},
