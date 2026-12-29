@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -131,6 +132,7 @@ type startedTool struct {
 // follower draws a stream. run and last let the caller reconnect where it stopped.
 type follower struct {
 	*screen
+	say    func(message string)
 	run    string
 	last   string
 	shown  string // of the current message, from its fragments
@@ -166,6 +168,9 @@ func (f *follower) read(body io.Reader) error {
 				f.shown = d.Content
 			}
 			f.endMessage()
+			if f.say != nil {
+				f.say(d.Content)
+			}
 		case agent.StreamReset:
 			if f.shown != "" {
 				f.endMessage()
@@ -228,6 +233,7 @@ func chatCommands() [][2]string {
 	return [][2]string{
 		{"/new", tr("start another conversation", "começa outra conversa")},
 		{"/forget", tr("erase what it remembers and the earlier conversations", "apaga o que ele lembra e as conversas antigas")},
+		{"/voice", tr("speak the answers aloud, or stop", "fala as respostas em voz alta, ou para de falar")},
 		{"/board", tr("the work in progress and what waits for you; /board 3 opens a card", "o trabalho em andamento e o que espera você; /board 3 abre um cartão")},
 		{"/tools", tr("list what it can use", "lista o que ele pode usar")},
 		{"/help", tr("show this", "mostra esta lista")},
@@ -271,14 +277,29 @@ func chat(ctx context.Context, env environment, args []string) error {
 			return err
 		}
 	}
+	if on, _ := env.lookup(speakSetting); on == "true" && c.rich {
+		if c.voice, err = newAloud(env); err != nil {
+			c.problem(err)
+		}
+	}
+	defer func() { c.voice.hush() }() // it may be turned on later
 	if *message != "" {
-		return c.interruptible(ctx, func(ctx context.Context) error { return c.turn(ctx, *message) })
+		return c.interruptible(ctx, func(ctx context.Context) error {
+			err := c.turn(ctx, *message)
+			stop := context.AfterFunc(ctx, c.voice.silence)
+			defer stop()
+			c.voice.finish()
+			return errors.Join(err, c.voice.problem())
+		})
 	}
 	if err := c.greet(ctx); err != nil {
 		return err
 	}
 	for {
 		var line string
+		if err := c.voice.problem(); err != nil {
+			c.problem(fmt.Errorf(tr("the voice stopped: %w", "a voz parou: %w"), err))
+		}
 		err := c.interruptible(ctx, func(ctx context.Context) (err error) { line, err = c.ask(ctx, c.prompt()); return err })
 		if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
 			c.printf("\n")
@@ -297,8 +318,11 @@ func chat(ctx context.Context, env environment, args []string) error {
 			c.printf("%s\n", tr("  This is a new conversation.", "  Esta é uma conversa nova."))
 		default:
 			run := func(ctx context.Context) error { return c.turn(ctx, line) }
-			if line == "/forget" || line == "/esquecer" {
+			switch line {
+			case "/forget", "/esquecer":
 				run = c.forget
+			case "/voice", "/voz":
+				run = c.toggleVoice
 			}
 			if words := strings.Fields(line); line == "/tools" {
 				run = c.listTools
@@ -312,6 +336,34 @@ func chat(ctx context.Context, env environment, args []string) error {
 			}
 		}
 	}
+}
+
+// toggleVoice turns the spoken answers on or off, also for the next conversations.
+func (c *chatter) toggleVoice(ctx context.Context) error {
+	values := maps.Clone(c.env.settings.values)
+	if c.voice != nil {
+		c.voice.hush()
+		c.voice = nil
+		delete(values, speakSetting)
+		c.printf("%s\n", tr("  The voice is off.", "  Voz desligada."))
+	} else {
+		voice, err := newAloud(c.env)
+		if err != nil {
+			return err
+		}
+		c.voice = voice
+		values[speakSetting] = "true"
+		c.printf("%s\n", tr("  I will speak the answers. /voice turns it off; the audio is not stored.", "  Vou falar as respostas. /voz desliga; o áudio não fica salvo."))
+		c.voice.say(ctx, tr("Hello. I am Jarvis.", "Olá. Eu sou o Jarvis."))
+	}
+	err := c.env.settings.locked // then the choice is only for this conversation
+	if err == nil {
+		_, err = c.env.settings.save(values)
+	}
+	if err == nil {
+		c.env.settings.values = values
+	}
+	return err
 }
 
 // forget erases the past, after a confirmation.
@@ -336,6 +388,7 @@ type chatter struct {
 	env     environment
 	api     *remote
 	session string
+	voice   *aloud // nil while the answers are only written
 	*console
 }
 
@@ -403,7 +456,8 @@ func (c *chatter) turn(ctx context.Context, message string) error {
 		}
 		c.session = s.ID.String()
 	}
-	f := &follower{screen: c.screen, calls: map[string]startedTool{}}
+	c.voice.hush() // who talks over it wants to be heard
+	f := &follower{screen: c.screen, calls: map[string]startedTool{}, say: func(m string) { c.voice.say(ctx, m) }}
 	defer f.rest()
 	started := time.Now()
 	f.think()

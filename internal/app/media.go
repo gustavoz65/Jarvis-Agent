@@ -73,7 +73,8 @@ func newPainter(c config.Config, fetch *web.Fetch) (media.Painter, error) {
 	return openaicompat.NewPainter(o, fetch.Download), nil
 }
 
-func newVoice(c config.Config) (media.Voice, error) {
+// NewVoice returns who speaks, or nil when nobody is configured.
+func NewVoice(c config.Config) (media.Voice, error) {
 	m := c.Tools.Media.Speech
 	switch m.Provider {
 	case "":
@@ -117,15 +118,5 @@ func CheckPainter(ctx context.Context, c config.Config) error {
 	if err == nil {
 		_, _, err = image.DecodeConfig(bytes.NewReader(raw))
 	}
-	return err
-}
-
-// CheckVoice says one word to nobody.
-func CheckVoice(ctx context.Context, c config.Config) error {
-	v, err := newVoice(c)
-	if err != nil || v == nil {
-		return err
-	}
-	_, err = v.Speak(ctx, "ok", v.Formats()[0])
 	return err
 }

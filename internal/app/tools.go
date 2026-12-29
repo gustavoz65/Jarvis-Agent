@@ -74,7 +74,7 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 		if painter != nil {
 			list = append(list, &media.Generate{Painter: painter, Files: ws})
 		}
-		voice, err := newVoice(a.Config)
+		voice, err := NewVoice(a.Config)
 		if err != nil {
 			return err
 		}

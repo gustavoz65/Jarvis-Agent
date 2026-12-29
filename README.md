@@ -105,7 +105,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Logins no navegador | `jarvis vault add` guarda a senha cifrada. O agente preenche com a sua aprovação e nunca a vê |
 | Ver imagens | `JARVIS_VISION_MODELS=ollama:qwen3-vl:4b`, ou outro `provedor:modelo` que veja. Serve também para a foto da página no navegador |
 | Criar imagens | `JARVIS_IMAGE_PROVIDER=nvidia` ou `openai`, com `JARVIS_IMAGE_MODEL` |
-| Gravar áudio | `JARVIS_SPEECH_PROVIDER=system` usa a voz do computador; `openai`, qualquer serviço com essa API |
+| Voz | `/voz` na conversa: ele fala as respostas, e o áudio não fica salvo. A voz é uma do computador, escolhida no `jarvis setup`, ou de um serviço com a API da OpenAI (`JARVIS_SPEECH_PROVIDER=openai`) |
 | Leitura de páginas, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
 | Dispositivos | `jarvis device add` |
 

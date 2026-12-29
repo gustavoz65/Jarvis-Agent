@@ -4,41 +4,116 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gustavoz65/jarvis-agent/internal/app"
 	"github.com/gustavoz65/jarvis-agent/internal/config"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/media"
 )
 
 // media asks about pictures and speech, trying each one.
 func (w *wizard) media(ctx context.Context) error {
 	had := w.set["JARVIS_VISION_MODELS"]+w.set["JARVIS_IMAGE_PROVIDER"]+w.set["JARVIS_SPEECH_PROVIDER"] != ""
-	yes, err := w.yes(ctx, tr("Set up pictures and speech? It can look at pictures, make them, and record audio.", "Configurar imagens e voz? Ele pode ver imagens, criar imagens e gravar áudio."), had)
+	yes, err := w.yes(ctx, tr("Set up pictures and speech? It can look at pictures, make them, and speak the answers.", "Configurar imagens e voz? Ele pode ver imagens, criar imagens e falar as respostas."), had)
 	if err != nil {
 		return err
 	}
 	if !yes {
-		for _, name := range []string{"JARVIS_VISION_MODELS", "JARVIS_IMAGE_PROVIDER", "JARVIS_IMAGE_MODEL", "JARVIS_SPEECH_PROVIDER", "JARVIS_SPEECH_VOICE"} {
+		for _, name := range []string{"JARVIS_VISION_MODELS", "JARVIS_IMAGE_PROVIDER", "JARVIS_IMAGE_MODEL", "JARVIS_SPEECH_PROVIDER", "JARVIS_SPEECH_VOICE", speakSetting} {
 			delete(w.set, name)
 		}
 		return nil
 	}
-	if err := w.vision(ctx); err != nil || w.set["JARVIS_WORKSPACE"] == "" { // what it makes goes to the folder
+	if err := w.vision(ctx); err != nil {
 		return err
 	}
-	if w.set["NVIDIA_API_KEY"] != "" {
+	if w.set["NVIDIA_API_KEY"] != "" && w.set["JARVIS_WORKSPACE"] != "" { // the pictures go to the folder
 		err := w.ability(ctx, tr("May it make pictures, with the FLUX model of NVIDIA?", "Ele pode criar imagens, com o modelo FLUX da NVIDIA?"), tr("making a picture", "criando uma imagem"),
 			map[string]string{"JARVIS_IMAGE_PROVIDER": "nvidia", "JARVIS_IMAGE_MODEL": "black-forest-labs/flux.1-schnell"}, app.CheckPainter)
 		if err != nil {
 			return err
 		}
 	}
-	voice := map[string]string{"JARVIS_SPEECH_PROVIDER": "system", "JARVIS_SPEECH_VOICE": ""}
-	if portuguese && runtime.GOOS == "linux" {
-		voice["JARVIS_SPEECH_VOICE"] = "pt-br"
+	return w.speech(ctx)
+}
+
+// speech picks one of the voices of this machine.
+func (w *wizard) speech(ctx context.Context) error {
+	yes, err := w.yes(ctx, tr("May it speak the answers aloud, with a voice of this computer? The audio is not stored.", "Ele pode falar as respostas em voz alta, com uma voz deste computador? O áudio não fica salvo."), true)
+	if delete(w.set, speakSetting); err != nil || !yes {
+		delete(w.set, "JARVIS_SPEECH_PROVIDER")
+		return err
 	}
-	return w.ability(ctx, tr("May it record audio with the voice of this computer? Nothing leaves it.", "Ele pode gravar áudio com a voz deste computador? Nada sai dele."), tr("trying the voice", "testando a voz"), voice, app.CheckVoice)
+	voices, err := media.Voices(ctx)
+	if err != nil {
+		w.failed(err)
+		return nil
+	}
+	voices = suitable(voices)
+	options, texts, def := []string{"1"}, []string{tr("The default of the system.", "A padrão do sistema.")}, "1"
+	for i, v := range voices {
+		options = append(options, strconv.Itoa(i+2))
+		texts = append(texts, strings.TrimSpace(printable(fmt.Sprintf("%s  %s %s", v.Name, v.Language, v.About))))
+		if v.Name == w.set["JARVIS_SPEECH_VOICE"] {
+			def = options[i+1]
+		}
+	}
+	w.options(texts)
+	if runtime.GOOS == "windows" {
+		w.say("%s", tr("Windows has more voices in Settings, Time & language, Speech.", "O Windows tem mais vozes em Configurações, Hora e idioma, Fala."))
+	}
+	for {
+		choice, err := w.choose(ctx, tr("Which voice?", "Qual voz?"), def, options...)
+		if err != nil {
+			return err
+		}
+		name := ""
+		if i, _ := strconv.Atoi(choice); i > 1 {
+			name = voices[i-2].Name
+		}
+		w.busy(tr("speaking", "falando"))
+		audio, err := media.System{Name: name}.Speak(ctx, tr("Hello. I am Jarvis. How can I help you?", "Olá. Eu sou o Jarvis. Como posso ajudar?"), "wav")
+		if err == nil {
+			err = media.Play(ctx, audio)
+		}
+		w.rest()
+		if err != nil {
+			w.failed(err)
+			return nil
+		}
+		good, err := w.yes(ctx, tr("Did you hear it, and like it?", "Você ouviu, e gostou?"), true)
+		if err != nil {
+			return err
+		}
+		if good {
+			w.set["JARVIS_SPEECH_PROVIDER"], w.set["JARVIS_SPEECH_VOICE"], w.set[speakSetting] = "system", name, "true"
+			return nil
+		}
+		if again, err := w.yes(ctx, tr("Try another voice?", "Tentar outra voz?"), true); err != nil || !again {
+			return err
+		}
+	}
+}
+
+// suitable picks the voices that speak the language of the user or British English, at most twelve.
+func suitable(all []media.Installed) []media.Installed {
+	mine := tr("en", "pt")
+	rank := func(v media.Installed) int {
+		language := strings.ToLower(v.Language)
+		switch {
+		case strings.HasPrefix(language, mine):
+			return 0
+		case strings.HasPrefix(language, "en-gb"):
+			return 1
+		}
+		return 2
+	}
+	out := slices.DeleteFunc(slices.Clone(all), func(v media.Installed) bool { return rank(v) == 2 })
+	slices.SortStableFunc(out, func(a, b media.Installed) int { return rank(a) - rank(b) })
+	return out[:min(len(out), 12)]
 }
 
 // ability turns on a tool that has nothing to choose, when it works.

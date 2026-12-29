@@ -213,4 +213,12 @@ func TestTheVoiceOfTheSystem(t *testing.T) {
 	if err != nil || !bytes.HasPrefix(short, []byte("RIFF")) || len(short) < 5000 || len(long) < 2*len(short) {
 		t.Errorf("%d and %d bytes, %v", len(short), len(long), err)
 	}
+	voices, err := Voices(t.Context())
+	if err != nil || len(voices) == 0 || voices[0].Name == "" || voices[0].Language == "" {
+		t.Fatalf("voices: %v %v", voices, err)
+	}
+	t.Logf("%d voices, the first is %+v", len(voices), voices[0])
+	if chosen, err := (System{Name: voices[len(voices)-1].Name}).Speak(t.Context(), "Hello", "wav"); err != nil || len(chosen) < 5000 {
+		t.Errorf("the voice %+v made %d bytes, %v", voices[len(voices)-1], len(chosen), err)
+	}
 }
