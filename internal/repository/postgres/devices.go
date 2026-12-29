@@ -149,9 +149,15 @@ func (s *Store) Commands(ctx context.Context, user uuid.UUID, limit int) ([]devi
 func (s *Store) LeaseCommand(ctx context.Context, gateway uuid.UUID, instance string, lease time.Duration) (devices.Command, error) {
 	var c devices.Command
 	err := s.tx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE gateways SET last_seen_at = now() WHERE id = $1 AND instance_id = $2 AND revoked_at IS NULL`, gateway, instance)
-		if err := mustAffect(tag, err, apperr.Conflictf("another instance of this gateway announced itself; announce again")); err != nil {
+		mine, err := one(ctx, tx, "gateway", pgx.RowTo[bool], `UPDATE gateways SET last_seen_at = CASE WHEN instance_id = $2 THEN now() ELSE last_seen_at END
+			WHERE id = $1 AND revoked_at IS NULL RETURNING coalesce(instance_id = $2, false)`, gateway, instance)
+		switch {
+		case errors.Is(err, apperr.ErrNotFound): // revoked while it waited
+			return apperr.ErrUnauthorized
+		case err != nil:
 			return err
+		case !mine:
+			return apperr.Conflictf("another instance of this gateway announced itself; announce again")
 		}
 		id, err := one(ctx, tx, "command", pgx.RowTo[uuid.UUID], `SELECT c.id FROM device_commands c WHERE c.gateway_id = $1 AND c.expires_at > now()
 				AND (c.status = 'queued' OR (c.status = 'leased' AND c.lease_until < now())) AND NOT `+stopped+`

@@ -10,9 +10,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 	"github.com/gustavoz65/jarvis-agent/internal/devices"
 	"github.com/gustavoz65/jarvis-agent/internal/gateway"
 	"github.com/gustavoz65/jarvis-agent/internal/testllm"
@@ -240,6 +242,9 @@ func TestInterruptedCommands(t *testing.T) {
 	gw.do("GET", "/v1/me", nil, 401, nil)
 	c.do("DELETE", "/v1/gateways/"+g.ID.String(), nil, 204, nil)
 	gw.do("POST", "/v1/gateway/lease", map[string]any{"instance_id": "four"}, 401, nil)
+	if _, err := a.Store.LeaseCommand(t.Context(), g.ID, "four", time.Second); !errors.Is(err, apperr.ErrUnauthorized) {
+		t.Errorf("a gateway that waited while its token was revoked: %v", err)
+	}
 	c.do("POST", "/v1/devices/commands", map[string]any{"device": "pc", "action": "status"}, 404, nil)
 }
 
