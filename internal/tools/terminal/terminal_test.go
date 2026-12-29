@@ -111,7 +111,7 @@ func TestExecution(t *testing.T) {
 	if err := os.Symlink("/", filepath.Join(dir, "out")); err != nil {
 		t.Fatal(err)
 	}
-	r, err := New(dir)
+	r, err := New(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestExecution(t *testing.T) {
 }
 
 func TestStoppingKillsTheWholeTree(t *testing.T) {
-	r, err := New(t.TempDir())
+	r, err := New(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

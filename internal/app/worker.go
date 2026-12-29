@@ -20,6 +20,14 @@ func (a *App) Work(ctx context.Context) {
 	wg.Go(func() { a.every(ctx, time.Hour, "prune", a.prune) })
 }
 
+// inBackground runs a job that belongs to this host, whichever binary this is, until Close.
+func (a *App) inBackground(period time.Duration, name string, job func(context.Context) error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); a.every(ctx, period, name, job) }()
+	a.onClose(func() { cancel(); <-done })
+}
+
 // every runs a job now and then periodically. A failure is logged and tried again at the next turn.
 func (a *App) every(ctx context.Context, period time.Duration, name string, job func(context.Context) error) {
 	t := time.NewTicker(period)

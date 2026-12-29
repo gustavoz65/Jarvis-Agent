@@ -29,13 +29,17 @@ const (
 
 // Run is the terminal tool.
 type Run struct {
-	dir   string
-	shell string
-	lang  syntax.LangVariant
+	dir       string
+	shell     string
+	lang      syntax.LangVariant
+	processes *Processes
 }
 
+// Tools returns the terminal tools.
+func (r *Run) Tools() []tools.Tool { return []tools.Tool{r, &Manage{r.processes}} }
+
 // New confines the working directory to dir. It fails when the host has no shell.
-func New(dir string) (*Run, error) {
+func New(dir string, p *Processes) (*Run, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -44,31 +48,33 @@ func New(dir string) (*Run, error) {
 		return nil, fmt.Errorf("workspace: %w", err)
 	}
 	// The policy must parse the same language that runs.
-	if p, err := exec.LookPath("bash"); err == nil {
-		return &Run{abs, p, syntax.LangBash}, nil
+	if shell, err := exec.LookPath("bash"); err == nil {
+		return &Run{abs, shell, syntax.LangBash, p}, nil
 	}
-	p, err := exec.LookPath("sh")
+	shell, err := exec.LookPath("sh")
 	if err != nil {
 		return nil, errors.New("the terminal tool needs bash or sh")
 	}
-	return &Run{abs, p, syntax.LangPOSIX}, nil
+	return &Run{abs, shell, syntax.LangPOSIX, p}, nil
 }
 
 type args struct {
-	Command string `json:"command"`
-	Dir     string `json:"dir"`
-	Timeout int    `json:"timeout_seconds"`
+	Command    string `json:"command"`
+	Dir        string `json:"dir"`
+	Timeout    int    `json:"timeout_seconds"`
+	Background bool   `json:"background"`
 }
 
 // Definition implements tools.Tool.
 func (*Run) Definition() tools.Definition {
 	return tools.Definition{ID: "terminal.run", Effect: permissions.Write, Location: tools.Local, Untrusted: true, Timeout: maxTimeout + 15*time.Second,
 		Permissions: []string{permissions.TerminalExec},
-		Description: "Run a shell command in the workspace and return its exit code and output. There is no input and no terminal, so never run interactive programs. Prefer the fs tools for reading and editing files.",
+		Description: "Run a shell command in the workspace and return its exit code and output. There is no input and no terminal, so never run interactive programs. Prefer the fs tools for reading and editing files. For servers, watchers and anything longer than ten minutes set background: it returns at once with an ID for process_manage.",
 		Parameters: `{"type":"object","additionalProperties":false,"required":["command"],"properties":{
 			"command":{"type":"string","minLength":1,"maxLength":20000},
 			"dir":{"type":"string","description":"Directory relative to the workspace"},
-			"timeout_seconds":{"type":"integer","minimum":1,"maximum":600,"description":"Default 120"}}}`}
+			"timeout_seconds":{"type":"integer","minimum":1,"maximum":600,"description":"Default 120"},
+			"background":{"type":"boolean","description":"Keep it running and return its ID"}}}`}
 }
 
 // Assess implements tools.Assessor.
@@ -77,7 +83,11 @@ func (r *Run) Assess(c tools.Call) tools.Assessment {
 	if err := c.Bind(&a); err != nil {
 		return tools.Assessment{Verdict: permissions.Deny, Reason: "invalid arguments"}
 	}
-	return judge(a.Command, r.lang)
+	risk := judge(a.Command, r.lang)
+	if a.Background {
+		risk.ReadOnly = false // it goes on when nobody looks
+	}
+	return risk
 }
 
 // Execute implements tools.Tool. A non-zero exit code is a result, not a failure of the tool.
@@ -89,6 +99,10 @@ func (r *Run) Execute(ctx context.Context, c tools.Call) (tools.Result, error) {
 	dir, err := r.resolve(a.Dir)
 	if err != nil {
 		return tools.Result{}, err
+	}
+	if a.Background {
+		s, err := r.processes.start(r, c.Principal, a.Command, dir)
+		return tools.JSON(s), err
 	}
 	limit := defaultTimeout
 	if a.Timeout > 0 {

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -108,6 +109,7 @@ type Tools struct {
 	BrowserEnabled  bool
 	ChromePath      string
 	SkillDirs       []string
+	StateDir        string // files that belong to this host, such as the output of background processes
 }
 
 // Worker configures background processing.
@@ -178,6 +180,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			BrowserEnabled:  r.boolean("JARVIS_BROWSER_ENABLED", false),
 			ChromePath:      r.str("JARVIS_CHROME_PATH", ""),
 			SkillDirs:       r.list("JARVIS_SKILL_DIRS"),
+			StateDir:        r.str("JARVIS_STATE_DIR", filepath.Join(os.TempDir(), fmt.Sprintf("jarvis-%d", os.Getuid()))),
 		},
 		Worker: Worker{
 			Embedded:    r.boolean("JARVIS_EMBEDDED_WORKER", false),

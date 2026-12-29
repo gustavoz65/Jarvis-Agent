@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/gustavoz65/jarvis-agent/internal/memory"
@@ -37,11 +38,16 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 		a.onClose(func() { _ = ws.Close() })
 		list = append(list, ws.Tools()...)
 		if a.Config.Tools.TerminalEnabled {
-			t, err := terminal.New(dir)
+			processes, err := terminal.NewProcesses(filepath.Join(a.Config.Tools.StateDir, "processes"))
 			if err != nil {
 				return err
 			}
-			list = append(list, t)
+			t, err := terminal.New(dir, processes)
+			if err != nil {
+				return err
+			}
+			a.inBackground(time.Minute, "stop forgotten processes", processes.Sweep)
+			list = append(list, t.Tools()...)
 		}
 	}
 	return r.Register(list...)
