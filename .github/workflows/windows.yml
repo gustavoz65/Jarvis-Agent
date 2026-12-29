@@ -24,7 +24,8 @@ jobs:
           cache-dependency-path: go.sum
       - name: Install with the command of the README
         shell: powershell
-        run: gh api repos/${{ github.repository }}/contents/install.ps1 -H 'Accept: application/vnd.github.raw' | Out-String | Invoke-Expression
+        run: |
+          gh api repos/${{ github.repository }}/contents/install.ps1 -H 'Accept: application/vnd.github.raw' | Out-String | Invoke-Expression
       - name: A new terminal finds it
         shell: powershell
         run: |
