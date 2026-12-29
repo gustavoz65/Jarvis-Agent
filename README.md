@@ -1,17 +1,33 @@
 # Jarvis
 
-Agente de IA pessoal em Go: conversa, usa ferramentas, lembra, trabalha em segundo plano e controla
-dispositivos da casa. É a reengenharia do núcleo do [Hermes Agent](https://github.com/NousResearch/hermes-agent),
-escrito em Python. Nenhum código Python é usado aqui; a referência para comparação é o
+Agente de IA pessoal em Go, para falar pelo terminal: `jarvis liga o pc`. Ele conversa, usa ferramentas, lembra o
+que você pede, trabalha em segundo plano e controla a casa. Funciona inteiro em uma máquina só, ou em um servidor
+fora de casa com um ESP32 dentro dela.
+
+É a reengenharia do núcleo do [Hermes Agent](https://github.com/NousResearch/hermes-agent), escrito em Python.
+Nenhum código Python é usado aqui; a referência para comparação é o
 [fork](https://github.com/gustavoz65/hermes-agent).
+
+| O que ele faz | Exemplo de pedido |
+|---|---|
+| Controla computadores, relés e aparelhos com HTTP | `jarvis desliga o pc do escritório` |
+| Usa serviços que falam MCP, como o Home Assistant | `jarvis apaga as luzes da sala` |
+| Usa os programas abertos na tela (Windows) | `jarvis abre o spotify e aumenta o volume` |
+| Lê e escreve arquivos, roda comandos e scripts isolados | `jarvis organiza esta pasta por mês` |
+| Busca na web, lê páginas e usa um navegador | `jarvis acha o manual da minha impressora` |
+| Vê imagens, cria imagens e fala as respostas | `jarvis o que tem na foto.jpg?` |
+| Agenda, divide o trabalho e segue sem você | `jarvis todo dia às 8h resume as notícias` |
+
+Cada linha depende do que você ligar no `jarvis setup`. Reconhecer voz pelo microfone e integrar com o celular
+ainda não existem.
 
 | Quero saber | Leia |
 |---|---|
-| O que já funciona e o que falta | [Paridade](docs/migration/FEATURE_PARITY.md) e [progresso](docs/migration/PROGRESS.md) |
-| Como está organizado | [Arquitetura](docs/architecture/GO_TARGET_ARCHITECTURE.md) |
-| Como um run é executado | [Agent Engine](docs/architecture/AGENT_ENGINE.md) |
+| O que já funciona e o que falta | [Paridade com o Hermes](docs/migration/FEATURE_PARITY.md) e [progresso](docs/migration/PROGRESS.md) |
 | Como ligar um ESP32 a um servidor fora de casa | [Guia do ESP32](docs/ESP32.md) |
 | O que protege o sistema | [Modelo de segurança](docs/architecture/SECURITY_MODEL.md) |
+| Como está organizado | [Arquitetura](docs/architecture/GO_TARGET_ARCHITECTURE.md) |
+| Como um pedido é executado | [Agent Engine](docs/architecture/AGENT_ENGINE.md) e [ferramentas](docs/architecture/TOOL_ENGINE.md) |
 
 ## Instalar e usar
 
@@ -34,17 +50,42 @@ compila o código, e para isso precisa do Go.
 No Windows, a ferramenta de comandos usa o shell do [Git for Windows](https://git-scm.com), o Git Bash.
 Sem ele, o agente funciona sem essa ferramenta. Processos em segundo plano só existem no Linux e no macOS.
 
+### Atualizar e desinstalar
+
 ```bash
-jarvis                   # abre a conversa; na primeira vez, configura
-jarvis liga o pc         # manda o pedido e sai
-jarvis -c e a impressora # continua a última conversa
-jarvis board             # o quadro: o que ele faz em segundo plano e o que espera você
-jarvis setup             # muda a configuração
-jarvis connection add    # conecta um serviço que fala MCP, como o Home Assistant
-jarvis rules             # o que ele faz sem perguntar, porque você respondeu "sempre"
-jarvis update            # instala a versão mais nova por cima
-jarvis uninstall         # remove o programa e, se você quiser, tudo o que ele guarda na máquina
+jarvis update      # instala a versão mais nova por cima; as configurações e a memória ficam
+jarvis uninstall   # pergunta se remove só o programa, ou também tudo o que ele guarda na máquina
 ```
+
+Se a sua versão ainda não tem `jarvis update`, rode de novo o comando de instalar.
+
+### Comandos
+
+| Comando | O que faz |
+|---|---|
+| `jarvis` | Abre a conversa; na primeira vez, configura |
+| `jarvis liga o pc` | Manda o pedido e sai |
+| `jarvis -c e a impressora` | Continua a última conversa |
+| `jarvis setup` | Muda a configuração |
+| `jarvis board` | O quadro: o que ele faz em segundo plano e o que espera você |
+| `jarvis device` | Os aparelhos; `add` conecta um |
+| `jarvis connection` | Os serviços conectados por MCP; `add` conecta um |
+| `jarvis vault` | Os logins que ele pode usar no navegador, sem ver a senha; `add` guarda um |
+| `jarvis rules` | O que ele faz sem perguntar; `remove` volta a perguntar |
+| `jarvis help` | Todos os comandos |
+
+Dentro da conversa:
+
+| Comando | O que faz |
+|---|---|
+| `/new` | Começa outra conversa |
+| `/voz` | Fala as respostas em voz alta, ou para de falar |
+| `/esquecer` | Apaga o que ele lembra e as conversas antigas |
+| `/board` | O quadro |
+| `/tools` | O que ele pode usar nesta conversa |
+| `/quit` | Sai |
+
+### Configurar
 
 `jarvis setup` começa com uma escolha:
 
@@ -61,8 +102,12 @@ ambiente sempre vale mais que o que foi gravado.
 Nas opções 1 e 2 o agente roda dentro do próprio comando, então agendamentos e tarefas só andam enquanto
 ele está aberto. Em uma máquina que fica ligada, use `jarvis serve`.
 
-Ações que mudam algo aparecem com os argumentos exatos e esperam o seu sim. Para aparelhos dá para responder
-"sempre": aquela ação, naquele aparelho, deixa de perguntar. Desligar e reiniciar um computador sempre pergunta.
+### Aprovar
+
+Ações que mudam algo aparecem com os argumentos exatos e esperam o seu sim. Em algumas dá para responder "sempre", e
+a regra vale só para aquilo: ligar aquela lâmpada, usar aquela ação de um serviço, mexer naquele programa.
+`jarvis rules` mostra e desfaz. O que pode apagar algo, desligar um computador ou iniciar outros programas pergunta
+toda vez.
 
 ## Servidor com Docker
 
@@ -113,6 +158,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Criar imagens | `JARVIS_IMAGE_PROVIDER=nvidia` ou `openai`, com `JARVIS_IMAGE_MODEL` |
 | Voz | `/voz` na conversa: ele fala as respostas. A voz é escolhida no `jarvis setup`: uma do computador, ou uma da [Fish Audio](https://fish.audio), que recebe o texto das respostas. Com a Fish Audio, uma frase repetida pode sair do disco, sem nova chamada (até 200 MB). Serve também um serviço com a API da OpenAI (`JARVIS_SPEECH_PROVIDER=openai`) |
 | Leitura de páginas, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
+| Programas na tela | Só no Windows: `JARVIS_SCREEN_ENABLED=true` e a permissão `screen:control` no usuário. O `jarvis setup` pergunta |
 | Outros serviços: Home Assistant, GitHub, Notion e o que mais fale MCP | `jarvis connection add`, com o endereço ou o comando que o serviço dá |
 | Dispositivos | `jarvis device add` |
 
@@ -136,8 +182,11 @@ jarvis device add
 ```
 
 Depois é pedir: `jarvis ligue o pc do escritório`. A máquina controla os aparelhos enquanto o Jarvis estiver
-aberto nela; `jarvis serve` deixa rodando. Lâmpadas e tomadas de fabricantes (Tuya, Zigbee, Home Assistant)
-ainda não têm driver.
+aberto nela; `jarvis serve` deixa rodando.
+
+Lâmpadas e tomadas de fabricantes (Tuya, Zigbee) não têm driver próprio. O caminho é o
+[Home Assistant](https://www.home-assistant.io), que fala com quase todas: ligue nele a integração "MCP Server" e
+conecte o Jarvis com `jarvis connection add`. Isso ainda não foi testado com um Home Assistant de verdade.
 
 Com o servidor fora de casa, em uma VPS, um ESP32 em casa fala direto com ele e controla relés e o PC, sem outro
 computador ligado. O mesmo comando grava e configura a placa pelo USB: veja o [guia do ESP32](docs/ESP32.md).
