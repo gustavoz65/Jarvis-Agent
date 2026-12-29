@@ -83,6 +83,10 @@ func startDevices(ctx context.Context, env environment, base string, log *slog.L
 
 func deviceCommand(ctx context.Context, env environment, args []string) error {
 	f := newFlags(env, "device")
+	var board boardOptions
+	f.StringVar(&board.port, "port", "", tr("port of the ESP32, when it is not found", "porta do ESP32, quando ele não é encontrado"))
+	f.StringVar(&board.firmware, "firmware", "", tr("file to install in the ESP32", "arquivo para instalar no ESP32"))
+	f.StringVar(&board.ca, "ca", "", tr("certificate of your own authority, for the ESP32 to trust", "certificado da sua própria autoridade, para o ESP32 confiar"))
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -101,7 +105,7 @@ func deviceCommand(ctx context.Context, env environment, args []string) error {
 	defer r.close()
 	w := &wizard{env: env, console: newConsole(env)}
 	if adding {
-		return w.addDevice(ctx, r)
+		return w.addDevice(ctx, r, board)
 	}
 	all, err := listDevices(ctx, r)
 	if err != nil {
@@ -133,15 +137,19 @@ func actionNames(list []devices.Action) string {
 }
 
 // addDevice asks about a device, stores it and shows that the agent sees it.
-func (w *wizard) addDevice(ctx context.Context, r *remote) error {
+func (w *wizard) addDevice(ctx context.Context, r *remote, board boardOptions) error {
 	w.options([]string{
 		tr("This computer: shut it down and restart it.", "Este computador: desligar e reiniciar."),
 		tr("Another computer of the network: turn it on from here.", "Outro computador da rede: ligar a partir daqui."),
-		tr("A device with an address on the network, such as an ESP32 with a relay.", "Um aparelho com endereço na rede, como um ESP32 com relé."),
+		tr("A device that has an address on the network.", "Um aparelho que tem um endereço na rede."),
+		tr("An ESP32, connected to this computer by USB now. Later it works alone, without this computer.", "Um ESP32, ligado agora no USB deste computador. Depois ele trabalha sozinho, sem este computador."),
 	})
-	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), "1", "1", "2", "3")
+	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), "1", "1", "2", "3", "4")
 	if err != nil {
 		return err
+	}
+	if choice == "4" {
+		return w.addBoard(ctx, r, board)
 	}
 	host, _ := os.Hostname()
 	suggested := map[string]string{"1": strings.ToLower(host), "2": "pc", "3": tr("light", "luz")}[choice]
