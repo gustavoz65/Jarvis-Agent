@@ -108,12 +108,20 @@ type Tools struct {
 	TerminalEnabled bool
 	CodeSandbox     string // empty leaves out the tool that runs scripts
 	CodeImage       string // of the docker sandbox
+	Search          Search
 	BrowserEnabled  bool
 	ChromePath      string
 	VaultKey        Secret // empty keeps the vault closed
 	SkillDirs       []string
 	StateDir        string // files that belong to this host, such as the output of background processes
 	BoardWorkers    int    // cards of a user in progress at once; zero leaves every card to the user
+}
+
+// Search says who finds pages on the web. An empty provider leaves the tool out.
+type Search struct {
+	Provider string
+	URL      string // empty uses the address of the service
+	Key      Secret
 }
 
 // Worker configures background processing.
@@ -183,6 +191,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			TerminalEnabled: r.boolean("JARVIS_TERMINAL_ENABLED", false),
 			CodeSandbox:     r.str("JARVIS_CODE_SANDBOX", ""),
 			CodeImage:       r.str("JARVIS_CODE_IMAGE", "python:3.13-slim"),
+			Search:          Search{r.str("JARVIS_SEARCH_PROVIDER", ""), r.str("JARVIS_SEARCH_URL", ""), Secret(r.str("JARVIS_SEARCH_API_KEY", ""))},
 			BrowserEnabled:  r.boolean("JARVIS_BROWSER_ENABLED", false),
 			ChromePath:      r.str("JARVIS_CHROME_PATH", ""),
 			VaultKey:        Secret(r.str("JARVIS_VAULT_KEY", "")),

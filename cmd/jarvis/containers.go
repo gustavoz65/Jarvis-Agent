@@ -22,8 +22,10 @@ import (
 const (
 	databaseContainer = "jarvis-db"
 	modelContainer    = "jarvis-ollama"
+	searchContainer   = "jarvis-search"
 	databaseImage     = "pgvector/pgvector:pg17"
 	modelImage        = "ollama/ollama:0.40.26"
+	searchImage       = "searxng/searxng:2026.12.29-66aa12c6f"
 
 	// localWindow is the context the local model is started with. More needs more memory.
 	localWindow = 32768
@@ -162,6 +164,42 @@ func ensureOllama(ctx context.Context) (string, error) {
 	}
 	base := "http://" + host
 	return base + "/v1", eventually(ctx, time.Minute, func() error { return ping(ctx, base+"/api/version") })
+}
+
+// searchSettings let programs ask SearXNG, which only this machine reaches.
+const searchSettings = `use_default_settings: true
+search:
+  formats: [html, json]
+server:
+  secret_key: %q
+  limiter: false
+`
+
+// ensureSearch starts SearXNG in Docker, creating it the first time, and returns its address.
+func ensureSearch(ctx context.Context) (string, error) {
+	if exists(ctx, "container", searchContainer) {
+		if _, err := docker(ctx, nil, "start", searchContainer); err != nil {
+			return "", err
+		}
+	} else {
+		port, err := freePort(ctx, 8089)
+		if err != nil {
+			return "", err
+		}
+		secret, _ := identity.NewSecret("")
+		// Its server listens on IPv6 by default, and does not start in a Docker without it.
+		if _, err := docker(ctx, []string{"SETTINGS=" + fmt.Sprintf(searchSettings, secret)}, "run", "--detach", "--name", searchContainer, "--restart", "unless-stopped",
+			"--env", "SETTINGS", "--env", "GRANIAN_HOST=0.0.0.0", "--publish", fmt.Sprintf("127.0.0.1:%d:8080", port), "--entrypoint", "sh", searchImage,
+			"-c", `printf '%s' "$SETTINGS" > /etc/searxng/settings.yml && exec /usr/local/searxng/entrypoint.sh`); err != nil {
+			return "", err
+		}
+	}
+	host, err := published(ctx, searchContainer, "8080")
+	if err != nil {
+		return "", err
+	}
+	base := "http://" + host
+	return base, eventually(ctx, time.Minute, func() error { return ping(ctx, base+"/healthz") })
 }
 
 // pullModel downloads a model into Ollama, unless it is there.

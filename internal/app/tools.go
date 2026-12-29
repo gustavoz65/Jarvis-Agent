@@ -28,6 +28,13 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 	list = append(list, extra...)
 	fetch := web.NewFetch(security.PublicTransport(10 * time.Second))
 	list = append(list, fetch)
+	if s := a.Config.Tools.Search; s.Provider != "" {
+		search, err := web.NewSearch(s.Provider, s.URL, s.Key.Reveal())
+		if err != nil {
+			return fmt.Errorf("JARVIS_SEARCH_PROVIDER: %w", err)
+		}
+		list = append(list, search)
+	}
 	outside := board.Outside{Sessions: a.Store, Web: fetch}
 	if a.Config.Tools.BrowserEnabled {
 		var logins browser.Logins

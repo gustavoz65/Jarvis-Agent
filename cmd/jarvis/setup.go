@@ -102,7 +102,7 @@ func (w *wizard) start(ctx context.Context) (func(context.Context) error, error)
 		tr("A Jarvis server that is already running.", "Um servidor Jarvis que já está no ar."),
 	})
 	def := "1"
-	if w.set["JARVIS_CONTAINERS"] != "" {
+	if strings.Contains(w.set["JARVIS_CONTAINERS"], databaseContainer) {
 		def = "2"
 	} else if w.set["JARVIS_URL"] != "" {
 		def = "3"
@@ -468,6 +468,9 @@ func (w *wizard) tools(ctx context.Context) error {
 	if err := w.sandbox(ctx); err != nil {
 		return err
 	}
+	if err := w.search(ctx); err != nil {
+		return err
+	}
 	browser, err := w.yes(ctx, tr("May it use a browser? Needs Chrome or Chromium installed.", "Ele pode usar um navegador? Precisa do Chrome ou Chromium instalado."), w.set["JARVIS_BROWSER_ENABLED"] == "true")
 	w.set["JARVIS_BROWSER_ENABLED"] = strconv.FormatBool(browser)
 	if w.set[vaultKey] == "" {
@@ -564,7 +567,7 @@ func (w *wizard) user(ctx context.Context) error {
 		w.say(tr("You are %s.", "Você é %s."), printable(chosen.Name))
 		// The permissions belong to the user, on every machine; the settings of each machine still say
 		// which tools exist there.
-		for _, p := range []string{permissions.TerminalExec, permissions.BrowserUse} {
+		for _, p := range []string{permissions.TerminalExec, permissions.CodeRun, permissions.BrowserUse} {
 			if slices.Contains(want, p) && !slices.Contains(chosen.Permissions, p) {
 				chosen.Permissions = append(chosen.Permissions, p)
 				if err := s.SetUserPermissions(ctx, chosen.ID, chosen.Permissions); err != nil {

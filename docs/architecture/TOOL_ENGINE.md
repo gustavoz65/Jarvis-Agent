@@ -63,6 +63,7 @@ resolver nome → validar schema → avaliar risco → política (allow / ask / 
 | `process.manage` | `terminal:exec` | dinâmico | Acompanha os processos que o terminal deixou em segundo plano; escrever na entrada deles pede aprovação |
 | `code.run` | `code:run` | internal | Desligada por padrão. Python em sandbox, que chama as outras ferramentas; com `allow_changes`, pede aprovação |
 | `web.fetch` | `net:fetch` | read | Proteção contra SSRF no nível do dial |
+| `web.search` | `net:fetch` | read | SearXNG, Brave ou Tavily. Busca com cara de credencial é negada |
 | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type` | `browser:use` | read / write | Desligadas por padrão; exigem Chromium. O pedido de aprovação diz em qual elemento será o clique |
 | `browser.script`, `browser.cdp` | `browser:use` | write | JavaScript na página, e comandos do DevTools de uma lista fechada. Presos ao site que foi aprovado |
 | `browser.dialog` | `browser:use` | internal | Responde a um diálogo da página. Dispensar é livre; aceitar pede aprovação |

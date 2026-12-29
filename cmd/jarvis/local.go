@@ -46,11 +46,14 @@ func startLocal(ctx context.Context, env environment) (*remote, error) {
 		return nil, err
 	}
 	if names, _ := env.lookup("JARVIS_CONTAINERS"); names != "" {
-		if err := startContainers(ctx, strings.Split(names, ",")); err != nil {
+		// Without the search, the rest works; its tool will say what is wrong.
+		if err := startContainers(ctx, strings.Split(names, ",")); err != nil && names != searchContainer {
 			return nil, err
 		}
-		if err := waitDatabase(ctx, cfg.Database.URL.Reveal()); err != nil {
-			return nil, err
+		if strings.Contains(names, databaseContainer) {
+			if err := waitDatabase(ctx, cfg.Database.URL.Reveal()); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := os.MkdirAll(cfg.Tools.StateDir, 0o700); err != nil {

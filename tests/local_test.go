@@ -40,7 +40,7 @@ func TestOneMachine(t *testing.T) {
 	config, workspace := filepath.Join(home, "settings", "config.env"), filepath.Join(home, "files")
 	s := &system{t: t, env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "LOCALAPPDATA=" + home, "SystemRoot=" + os.Getenv("SystemRoot"),
 		"JARVIS_CONFIG=" + config, "JARVIS_KEYCHAIN=off", "JARVIS_LANG=en"}}
-	answers := []string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "y", "n", "Ana", ""}
+	answers := []string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "y", "4", "n", "Ana", ""}
 	if exec.Command("docker", "info").Run() == nil || exec.Command("bwrap", "--version").Run() == nil {
 		answers = slices.Insert(answers, 9, "n") // scripts, only offered where they can be isolated
 	}

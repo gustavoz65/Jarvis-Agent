@@ -38,14 +38,14 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Comandos perigosos | Bloquear ou perguntar | `approval/detection/` | — | `internal/tools/terminal` | Árvore sintática | Bloqueio fixo resiste a aspas, wrappers e substituição | ✅ |
 | Arquivos | Ler, gravar, buscar, aplicar patch | `tools/builtin/files/` | — | `internal/tools/filesystem` | `os.Root` | Não escapa da raiz, nem por link | ✅ |
 | Terminal | Executar comandos | `tools/terminal_tool.py`, `terminal_backends/` | Aprovação | `internal/tools/terminal` | Só backend local | Ambiente limpo; mata o grupo | ✅ |
-| Processos em segundo plano | Comandos longos | `terminal_backends/process_registry.py` | Terminal | — | — | — | ⏸ |
+| Processos em segundo plano | Comandos longos | `terminal_backends/process_registry.py` | Terminal | `internal/tools/terminal` | Grupo de processos com registro em disco | Listar, ler, escrever e parar; sobra é encerrada | ✅ |
 | Web: ler uma página | Extrair texto | `tools/web_tools*.py`, `utils/url_safety.py` | — | `internal/tools/web` | HTTP direto, sem serviço externo | SSRF bloqueado, inclusive em redirect | ✅ |
-| Web: buscar | Pesquisar na internet | `tools/web_tools*.py` | Provedor de busca | — | Exige escolher um provedor | — | ⏸ |
+| Web: buscar | Pesquisar na internet | `tools/web_tools*.py` | Provedor de busca | `internal/tools/web` | SearXNG, Brave ou Tavily | Setup sobe o SearXNG e testa uma busca. Brave e Tavily só contra o formato documentado | ✅ |
 | Navegador | Navegar e clicar | `browser/`, `tools/browser_*` | Chromium | `internal/tools/browser` | chromedp | Abre, extrai, clica e digita em Chromium real; não alcança a rede privada | ✅ |
 | Injeção | Detectar e delimitar | `approval/threat_patterns.py`, `agent/tool_dispatch_helpers.py` | — | `internal/security` | Porte dos padrões | Delimitador forjado não escapa | ✅ |
 | Redação | Ocultar segredos | `agent/redact.py` | — | `internal/security` | Porte reduzido | Formatos conhecidos mascarados | ✅ |
 | MCP | Ferramentas de terceiros | `tools/mcp/` | — | — | SDK oficial de Go | — | ⏸ |
-| Execução de código | Python com RPC | `tools/code_execution_tool.py` | Sandbox | — | Exige sandbox | — | ⏸ |
+| Execução de código | Python com RPC | `tools/code_execution_tool.py` | Sandbox | `internal/tools/code` | Docker ou bubblewrap | Sem rede, sem arquivos do host, com limites; ferramentas pelas mesmas regras | ✅ |
 | Visão, voz, imagem, vídeo | Multimodal | `tools/vision_tools.py`, `speech/` | Provedores | — | — | — | ⏸ |
 
 ## Memória e autonomia
