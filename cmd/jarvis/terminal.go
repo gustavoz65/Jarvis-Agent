@@ -55,9 +55,7 @@ func (c *console) ask(ctx context.Context, prompt string) (string, error) {
 		prompt = prompt[i+1:]
 	}
 	return c.raw(ctx, func() (string, error) {
-		if w, h, err := term.GetSize(int(c.tty.Fd())); err == nil {
-			_ = c.edit.SetSize(w, h)
-		}
+		_ = c.edit.SetSize(c.size(), 24) // of the output: on Windows the input has no size
 		c.edit.SetPrompt(prompt)
 		c.edit.SetBracketedPasteMode(true)
 		defer c.edit.SetBracketedPasteMode(false)
