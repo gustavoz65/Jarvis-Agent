@@ -1,0 +1,493 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"os/user"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
+)
+
+// wizard asks what this machine needs to run the agent, and checks every answer before storing it.
+type wizard struct {
+	env environment
+	*console
+	set map[string]string
+}
+
+func setup(ctx context.Context, env environment, _ []string) error {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	w := &wizard{env, newConsole(env), maps.Clone(env.settings.values)}
+	w.welcome(app.Version, nil)
+	err := w.run(ctx)
+	if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
+		return errors.New(tr("setup was left; nothing was stored", "a configuração foi interrompida; nada foi gravado"))
+	}
+	return err
+}
+
+func (w *wizard) say(format string, a ...any) { w.printf(format+"\n", a...) }
+
+func (w *wizard) run(ctx context.Context) error {
+	w.say(tr("This configures Jarvis on this machine. Enter accepts what is in brackets.\n", "Vamos configurar o Jarvis nesta máquina. Enter aceita o que está entre colchetes.\n"))
+	step, err := w.start(ctx)
+	if err != nil {
+		return err
+	}
+	if err := step(ctx); err != nil {
+		return err
+	}
+	exposed, err := w.env.settings.save(w.set)
+	if err != nil {
+		return err
+	}
+	w.say(tr("\nStored in %s", "\nGravado em %s"), w.env.settings.path)
+	if len(exposed) > 0 {
+		w.say(tr("This system has no keychain, so these credentials are in that file, which only you can read: %s", "Este sistema não tem um cofre de senhas, então estas credenciais ficaram nesse arquivo, que só você pode ler: %s"), strings.Join(exposed, ", "))
+	}
+	w.say(tr("Type `jarvis` to talk, or `jarvis` and what you want.", "Digite `jarvis` para conversar, ou `jarvis` e o que você quer."))
+	return nil
+}
+
+// start asks where the processing and the data will be.
+func (w *wizard) start(ctx context.Context) (func(context.Context) error, error) {
+	w.options([]string{
+		tr("Your own services: you paste the database connection and the key of the model.", "Seus serviços: você cola a conexão do banco e a chave do modelo."),
+		tr("All on this machine: Docker runs the database, and the model too if you want.", "Tudo nesta máquina: o Docker roda o banco, e também o modelo se você quiser."),
+		tr("A Jarvis server that is already running.", "Um servidor Jarvis que já está no ar."),
+	})
+	def := "1"
+	if w.set["JARVIS_CONTAINERS"] != "" {
+		def = "2"
+	} else if w.set["JARVIS_URL"] != "" {
+		def = "3"
+	}
+	for {
+		choice, err := w.choose(ctx, tr("Which one?", "Qual?"), def, "1", "2", "3")
+		if err != nil {
+			return nil, err
+		}
+		switch choice {
+		case "1":
+			return w.services, nil
+		case "3":
+			return w.server, nil
+		}
+		if err = dockerReady(ctx); err == nil {
+			return w.allLocal, nil
+		}
+		w.failed(err)
+	}
+}
+
+func (w *wizard) failed(err error) {
+	w.say(tr("That did not work: %v", "Não funcionou: %v"), printable(err.Error()))
+}
+
+func (w *wizard) choose(ctx context.Context, question, def string, options ...string) (string, error) {
+	for {
+		a, err := w.ask(ctx, fmt.Sprintf("%s [%s] ", question, def))
+		if err != nil {
+			return "", err
+		}
+		if a == "" {
+			a = def
+		}
+		if slices.Contains(options, a) {
+			return a, nil
+		}
+		w.say(tr("Answer one of: %s", "Responda uma destas: %s"), strings.Join(options, ", "))
+	}
+}
+
+func (w *wizard) text(ctx context.Context, question, def string) (string, error) {
+	if def != "" {
+		question += " [" + def + "]"
+	}
+	a, err := w.ask(ctx, question+" ")
+	if a == "" {
+		a = def
+	}
+	return a, err
+}
+
+func (w *wizard) yes(ctx context.Context, question string, def bool) (bool, error) {
+	hint := tr(" [y/N] ", " [s/N] ")
+	if def {
+		hint = tr(" [Y/n] ", " [S/n] ")
+	}
+	a, err := w.ask(ctx, question+hint)
+	if a == "" {
+		return def, err
+	}
+	return isYes(a), err
+}
+
+func isYes(s string) bool {
+	return slices.Contains([]string{"y", "yes", "s", "sim"}, strings.ToLower(s))
+}
+
+// credential asks for a secret and keeps the stored one when the answer is empty.
+func (w *wizard) credential(ctx context.Context, name, question string) error {
+	if w.set[name] != "" {
+		question += tr(" [keep the stored one]", " [manter a gravada]")
+	}
+	a, err := w.secret(ctx, question+" ")
+	if a != "" {
+		w.set[name] = a
+	}
+	return err
+}
+
+func (w *wizard) server(ctx context.Context) error {
+	delete(w.set, "DATABASE_URL")
+	delete(w.set, "JARVIS_CONTAINERS")
+	for {
+		base, err := w.text(ctx, tr("Address of the server:", "Endereço do servidor:"), w.set["JARVIS_URL"])
+		if err != nil {
+			return err
+		}
+		if err := w.credential(ctx, "JARVIS_TOKEN", tr("Token, from `jarvis token issue` on the server:", "Token, criado com `jarvis token issue` no servidor:")); err != nil {
+			return err
+		}
+		w.set["JARVIS_URL"] = base
+		if u, err := url.Parse(base); err == nil && u.Scheme == "http" && !loopback(u.Hostname()) {
+			w.say(tr("Careful: with http the token and the conversation travel unprotected.", "Cuidado: com http o token e a conversa trafegam sem proteção."))
+		}
+		r, err := connect(func(name string) (string, bool) { v, ok := w.set[name]; return v, ok })
+		if err == nil {
+			var me identity.User
+			if err = r.call(ctx, "GET", "/v1/me", nil, &me); err == nil {
+				w.say(tr("Connected as %s.", "Conectado como %s."), printable(me.Name))
+				return nil
+			}
+		}
+		w.failed(err)
+	}
+}
+
+func loopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
+}
+
+// services uses a database and a model that run elsewhere.
+func (w *wizard) services(ctx context.Context) error {
+	delete(w.set, "JARVIS_CONTAINERS")
+	return w.here(ctx, w.database, w.model)
+}
+
+// allLocal keeps the data on this machine, and the processing too when the user wants.
+func (w *wizard) allLocal(ctx context.Context) error {
+	w.set["JARVIS_CONTAINERS"] = databaseContainer
+	return w.here(ctx, w.localDatabase, w.localModel)
+}
+
+func (w *wizard) here(ctx context.Context, database, model func(context.Context) error) error {
+	delete(w.set, "JARVIS_URL")
+	delete(w.set, "JARVIS_TOKEN")
+	for _, step := range []func(context.Context) error{database, model, w.tools, w.user} {
+		if err := step(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *wizard) database(ctx context.Context) error {
+	w.heading(tr("Database", "Banco de dados"))
+	w.say("%s", tr("Machines that use the same one share the memory and the conversations.", "Máquinas que usam o mesmo banco compartilham a memória e as conversas."))
+	w.say("%s", tr("neon.tech has a free plan; copy its connection string.", "O neon.tech tem um plano gratuito; copie de lá a string de conexão."))
+	for {
+		before := w.set["DATABASE_URL"]
+		if err := w.credential(ctx, "DATABASE_URL", tr("PostgreSQL connection string:", "String de conexão do PostgreSQL:")); err != nil {
+			return err
+		}
+		err := w.prepare(ctx)
+		if err == nil {
+			return nil
+		}
+		w.failed(err)
+		w.set["DATABASE_URL"] = before
+	}
+}
+
+// prepare creates the tables of Jarvis, which also proves that the database is usable.
+func (w *wizard) prepare(ctx context.Context) error {
+	w.busy(tr("preparing the database", "preparando o banco"))
+	defer w.rest()
+	err := w.withDatabase(ctx, func(s *postgres.Store) error { return app.Migrate(ctx, s, slog.New(slog.DiscardHandler)) })
+	if err == nil {
+		w.say("%s", tr("The database is ready.", "O banco está pronto."))
+	}
+	return err
+}
+
+func (w *wizard) localDatabase(ctx context.Context) error {
+	w.heading(tr("Database", "Banco de dados"))
+	w.busy(tr("starting the database; the first time downloads it", "subindo o banco; na primeira vez ele é baixado"))
+	address, err := ensureDatabase(ctx)
+	w.rest()
+	if err != nil {
+		return err
+	}
+	w.set["DATABASE_URL"] = address
+	return w.prepare(ctx)
+}
+
+func (w *wizard) localModel(ctx context.Context) error {
+	w.heading(tr("Model", "Modelo"))
+	w.options([]string{
+		tr("On this machine, with Ollama. Nothing leaves it, but it needs memory and is slower without a graphics card.",
+			"Nesta máquina, com o Ollama. Nada sai dela, mas precisa de memória e é mais lento sem placa de vídeo."),
+		tr("From a service, with a key. Only the data stays here.", "De um serviço, com uma chave. Só os dados ficam aqui."),
+	})
+	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), "1", "1", "2")
+	if err != nil {
+		return err
+	}
+	if choice == "2" {
+		return w.model(ctx)
+	}
+	w.busy(tr("starting Ollama; the first time downloads it", "subindo o Ollama; na primeira vez ele é baixado"))
+	address, err := ensureOllama(ctx)
+	w.rest()
+	if err != nil {
+		return err
+	}
+	w.set["JARVIS_CONTAINERS"] += "," + modelContainer
+	w.set["JARVIS_LLM_PROVIDER"], w.set["OLLAMA_BASE_URL"] = "ollama", address
+	w.set["JARVIS_LLM_CONTEXT_WINDOW"], w.set["JARVIS_LLM_MAX_OUTPUT_TOKENS"] = strconv.Itoa(localWindow), "8192"
+	for {
+		w.say("%s", tr("qwen3:8b takes 5 GB of disk and about 10 GB of memory; qwen3:4b, about half. Others are in ollama.com/library; it must support tools.",
+			"O qwen3:8b ocupa 5 GB de disco e uns 10 GB de memória; o qwen3:4b, cerca de metade. Outros estão em ollama.com/library; precisa aceitar ferramentas (tools)."))
+		name, err := w.text(ctx, tr("Model:", "Modelo:"), "qwen3:8b")
+		if err != nil {
+			return err
+		}
+		w.set["JARVIS_LLM_MODEL"] = name
+		pull := exec.CommandContext(ctx, "docker", "exec", modelContainer, "ollama", "pull", "--", name) //nolint:gosec // a name, never a flag
+		if w.interactive() {
+			pull.Args = slices.Insert(pull.Args, 2, "--tty")
+			pull.Stdout, pull.Stderr = os.Stdout, os.Stderr // it draws its own progress
+		}
+		if err = pull.Run(); err == nil {
+			err = w.testModel(ctx)
+		}
+		if err == nil {
+			return nil
+		}
+		w.failed(err)
+	}
+}
+
+// testModel sends one short message with the answers so far.
+func (w *wizard) testModel(ctx context.Context) error {
+	cfg, err := localConfig(environment{lookup: w.lookup})
+	if err != nil {
+		return err
+	}
+	w.busy(tr("waiting for the model", "esperando o modelo"))
+	err = app.CheckModel(ctx, cfg.LLM)
+	w.rest()
+	if err == nil {
+		w.say("%s", tr("The model answered.", "O modelo respondeu."))
+	}
+	return err
+}
+
+func (w *wizard) withDatabase(ctx context.Context, f func(*postgres.Store) error) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	pool, err := postgres.Open(ctx, w.set["DATABASE_URL"], 2)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return f(postgres.New(pool))
+}
+
+func (w *wizard) model(ctx context.Context) error {
+	w.heading(tr("Model", "Modelo"))
+	delete(w.set, "JARVIS_LLM_CONTEXT_WINDOW") // the default is that of the first option
+	delete(w.set, "JARVIS_LLM_MAX_OUTPUT_TOKENS")
+	w.options([]string{
+		tr("NVIDIA. Create a key at build.nvidia.com. Its endpoints are for prototyping: read the terms before sending personal data.",
+			"NVIDIA. Crie uma chave em build.nvidia.com. Os endpoints são para prototipagem: leia os termos antes de enviar dado pessoal."),
+		tr("Ollama on this machine. Nothing leaves it.", "Ollama nesta máquina. Nada sai dela."),
+		tr("Another service compatible with the OpenAI API.", "Outro serviço compatível com a API da OpenAI."),
+	})
+	for {
+		choice, err := w.choose(ctx, tr("Which one?", "Qual?"), "1", "1", "2", "3")
+		if err != nil {
+			return err
+		}
+		var model string
+		switch choice {
+		case "1":
+			w.set["JARVIS_LLM_PROVIDER"] = "nvidia"
+			model = "moonshotai/kimi-k3.1-pro"
+			err = w.credential(ctx, "NVIDIA_API_KEY", tr("Key:", "Chave:"))
+		case "2":
+			w.set["JARVIS_LLM_PROVIDER"] = "ollama"
+			model = "qwen3:8b"
+			w.set["JARVIS_LLM_CONTEXT_WINDOW"], w.set["JARVIS_LLM_MAX_OUTPUT_TOKENS"] = strconv.Itoa(localWindow), "8192"
+			w.say(tr("Start it with OLLAMA_CONTEXT_LENGTH=%d; its default is too small for an agent.", "Inicie o Ollama com OLLAMA_CONTEXT_LENGTH=%d; o padrão dele é pequeno demais para um agente."), localWindow)
+			w.set["OLLAMA_BASE_URL"], err = w.text(ctx, tr("Address:", "Endereço:"), or(w.set["OLLAMA_BASE_URL"], "http://localhost:11434/v1"))
+		case "3":
+			w.set["JARVIS_LLM_PROVIDER"] = "openai"
+			if w.set["OPENAI_COMPAT_BASE_URL"], err = w.text(ctx, tr("Address, ending in /v1 for most services:", "Endereço, que termina em /v1 na maioria dos serviços:"), w.set["OPENAI_COMPAT_BASE_URL"]); err == nil {
+				err = w.credential(ctx, "OPENAI_COMPAT_API_KEY", tr("Key:", "Chave:"))
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if w.set["JARVIS_LLM_MODEL"], err = w.text(ctx, tr("Model:", "Modelo:"), model); err != nil {
+			return err
+		}
+		test, err := w.yes(ctx, tr("Send one short message to test it?", "Mandar uma mensagem curta para testar?"), true)
+		if err != nil || !test {
+			return err
+		}
+		if err = w.testModel(ctx); err == nil {
+			return nil
+		}
+		w.failed(err)
+		if again, err := w.yes(ctx, tr("Change the answers?", "Mudar as respostas?"), true); err != nil || !again {
+			return err
+		}
+	}
+}
+
+func (w *wizard) lookup(name string) (string, bool) {
+	if v, ok := w.set[name]; ok {
+		return v, true
+	}
+	return w.env.settings.env(name)
+}
+
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func (w *wizard) tools(ctx context.Context) error {
+	w.heading(tr("Tools", "Ferramentas"))
+	w.say(tr("Whatever changes something asks you first, showing exactly what it will do.", "O que muda alguma coisa pede a sua permissão antes, mostrando exatamente o que vai fazer."))
+	dir := w.set["JARVIS_WORKSPACE"]
+	if home, err := os.UserHomeDir(); err == nil && dir == "" {
+		dir = filepath.Join(home, "jarvis")
+	}
+	dir, err := w.text(ctx, tr("Folder where it may read and write files, `none` for no files:", "Pasta onde ele pode ler e escrever arquivos, `none` para nenhuma:"), dir)
+	if err != nil {
+		return err
+	}
+	delete(w.set, "JARVIS_WORKSPACE")
+	terminal := false
+	if dir != "none" {
+		if dir, err = filepath.Abs(expandHome(dir)); err == nil {
+			err = os.MkdirAll(dir, 0o750)
+		}
+		if err != nil {
+			return err
+		}
+		w.set["JARVIS_WORKSPACE"] = dir
+		if terminal, err = w.yes(ctx, tr("May it run commands? They run as you, with your access to this machine.", "Ele pode rodar comandos? Eles rodam como você, com o seu acesso a esta máquina."), w.set["JARVIS_TERMINAL_ENABLED"] == "true"); err != nil {
+			return err
+		}
+	}
+	w.set["JARVIS_TERMINAL_ENABLED"] = strconv.FormatBool(terminal)
+	browser, err := w.yes(ctx, tr("May it use a browser? Needs Chrome or Chromium installed.", "Ele pode usar um navegador? Precisa do Chrome ou Chromium instalado."), w.set["JARVIS_BROWSER_ENABLED"] == "true")
+	w.set["JARVIS_BROWSER_ENABLED"] = strconv.FormatBool(browser)
+	return err
+}
+
+func expandHome(p string) string {
+	if home, err := os.UserHomeDir(); err == nil && (p == "~" || strings.HasPrefix(p, "~/")) {
+		return filepath.Join(home, p[1:])
+	}
+	return p
+}
+
+// user picks who talks from this machine, and lets that user use the tools chosen above.
+func (w *wizard) user(ctx context.Context) error {
+	return w.withDatabase(ctx, func(s *postgres.Store) error {
+		users, err := s.Users(ctx)
+		if err != nil {
+			return err
+		}
+		want := permissions.Defaults()
+		if w.set["JARVIS_TERMINAL_ENABLED"] == "true" {
+			want = append(want, permissions.TerminalExec)
+		}
+		if w.set["JARVIS_BROWSER_ENABLED"] == "true" {
+			want = append(want, permissions.BrowserUse)
+		}
+		if len(users) == 0 {
+			name := ""
+			if u, err := user.Current(); err == nil {
+				name = u.Username
+			}
+			if name, err = w.text(ctx, tr("\nWhat should it call you?", "\nComo ele deve chamar você?"), name); err != nil {
+				return err
+			}
+			u, err := identity.NewService(s).CreateUser(ctx, name, want)
+			w.set["JARVIS_USER"] = u.ID.String()
+			return err
+		}
+		chosen := users[0]
+		if len(users) > 1 {
+			w.say(tr("The database has these users:", "O banco tem estes usuários:"))
+			options, def := make([]string, len(users)), "1"
+			for i, u := range users {
+				options[i] = strconv.Itoa(i + 1)
+				w.say("  %d. %s", i+1, printable(u.Name))
+				if id, _ := uuid.Parse(w.set["JARVIS_USER"]); id == u.ID {
+					def = options[i]
+				}
+			}
+			n, err := w.choose(ctx, tr("Which one are you?", "Qual é você?"), def, options...)
+			if err != nil {
+				return err
+			}
+			i, _ := strconv.Atoi(n)
+			chosen = users[i-1]
+		}
+		w.set["JARVIS_USER"] = chosen.ID.String()
+		w.say(tr("You are %s.", "Você é %s."), printable(chosen.Name))
+		// The permissions belong to the user, on every machine; the settings of each machine still say
+		// which tools exist there.
+		for _, p := range []string{permissions.TerminalExec, permissions.BrowserUse} {
+			if slices.Contains(want, p) && !slices.Contains(chosen.Permissions, p) {
+				chosen.Permissions = append(chosen.Permissions, p)
+				if err := s.SetUserPermissions(ctx, chosen.ID, chosen.Permissions); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}

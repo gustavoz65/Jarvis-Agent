@@ -118,7 +118,7 @@ func (s *system) cli(stdin string, args ...string) (stdout string) {
 func (s *system) try(stdin string, args ...string) (stdout, stderr string, err error) {
 	ctx, cancel := context.WithTimeout(s.t.Context(), 40*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(bin, "cli"), args...)
+	cmd := exec.CommandContext(ctx, filepath.Join(bin, "jarvis"), args...)
 	cmd.Env, cmd.Stdin = s.env, strings.NewReader(stdin)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut

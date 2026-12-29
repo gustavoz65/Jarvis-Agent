@@ -7,8 +7,7 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -o /out/ \
       -ldflags "-s -w -X github.com/gustavoz65/jarvis-agent/internal/app.Version=${VERSION} -X main.version=${VERSION}" \
-      ./cmd/api ./cmd/worker ./cmd/gateway \
- && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/jarvis ./cmd/cli
+      ./cmd/api ./cmd/worker ./cmd/gateway ./cmd/jarvis
 
 RUN mkdir /workspace
 

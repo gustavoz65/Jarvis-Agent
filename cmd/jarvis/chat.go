@@ -1,0 +1,545 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gustavoz65/jarvis-agent/internal/agent"
+	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/conversation"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	httptransport "github.com/gustavoz65/jarvis-agent/internal/transport/http"
+)
+
+// remote talks to a running API.
+type remote struct {
+	base  string
+	token string
+	http  *http.Client
+	facts [][2]string // about the agent, shown to the user
+	close func()
+}
+
+// connect uses the server that the settings name.
+func connect(lookup func(string) (string, bool)) (*remote, error) {
+	base, _ := lookup("JARVIS_URL")
+	if base == "" {
+		base = "http://localhost:8080"
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return nil, errors.New("JARVIS_URL is not a URL")
+	}
+	token, _ := lookup("JARVIS_TOKEN")
+	if token == "" {
+		return nil, errors.New("set JARVIS_TOKEN with a token from `jarvis token issue`")
+	}
+	return &remote{base: strings.TrimRight(base, "/"), token: token, http: &http.Client{}, facts: [][2]string{{tr("server", "servidor"), u.Host}}, close: func() {}}, nil
+}
+
+// reach finds the agent: a server when the settings name one, or else this process with the database
+// of the settings.
+func reach(ctx context.Context, env environment) (*remote, error) {
+	has := func(name string) bool { v, _ := env.lookup(name); return v != "" }
+	switch {
+	case has("JARVIS_URL"), has("JARVIS_TOKEN"):
+		return connect(env.lookup)
+	case has("DATABASE_URL"), has("DATABASE_URL_FILE"):
+		return startLocal(ctx, env)
+	}
+	return nil, errNotConfigured
+}
+
+var errNotConfigured = errors.New("this machine is not configured; run `jarvis setup`")
+
+func (r *remote) send(ctx context.Context, method, path string, body any) (*http.Response, error) {
+	var in io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		in = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, r.base+path, in)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+r.token)
+	resp, err := r.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		defer resp.Body.Close()
+		var e struct{ Error struct{ Message string } }
+		if json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&e) != nil || e.Error.Message == "" {
+			return nil, fmt.Errorf("the API answered %s", resp.Status)
+		}
+		return nil, errors.New(e.Error.Message)
+	}
+	return resp, nil
+}
+
+func (r *remote) call(ctx context.Context, method, path string, body, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	resp, err := r.send(ctx, method, path, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// runEvent is the part of an event the terminal shows.
+type runEvent struct {
+	Text       string                 `json:"text"`
+	Content    string                 `json:"content"`
+	Call       string                 `json:"call_id"`
+	Tool       string                 `json:"tool"`
+	Arguments  string                 `json:"arguments"`
+	Status     conversation.RunStatus `json:"status"`
+	StopReason string                 `json:"stop_reason"`
+	Error      string                 `json:"error"`
+	ErrorKind  string                 `json:"error_kind"`
+}
+
+type startedTool struct {
+	args string
+	at   time.Time
+}
+
+// follower draws a stream. run and last let the caller reconnect where it stopped.
+type follower struct {
+	*screen
+	run     string
+	last    string
+	printed bool // fragments of the current message were shown
+	state   runEvent
+	answer  *markdown
+	calls   map[string]startedTool
+	used    int // tools
+}
+
+func (f *follower) read(body io.Reader) error {
+	return httptransport.ReadEvents(body, func(e httptransport.Event) error {
+		if e.ID != "" {
+			f.last = e.ID
+		}
+		var d runEvent
+		if err := json.Unmarshal(e.Data, &d); err != nil {
+			return err
+		}
+		switch e.Type {
+		case agent.TextDelta:
+			f.write(d.Text)
+			f.printed = true
+		case agent.ReasoningDelta:
+			f.think()
+		case "message": // whole: the run may be executing in a process that does not stream to this one
+			if !f.printed && d.Content != "" {
+				f.write(d.Content)
+			}
+			f.endMessage()
+		case agent.StreamReset:
+			f.endMessage()
+			f.printf("%s\n", tr("[answer restarted]", "[resposta reiniciada]"))
+		case "tool_started":
+			f.calls[d.Call] = startedTool{d.Arguments, time.Now()}
+			if !f.rich {
+				f.printf("\n· %s\n", d.Tool)
+			}
+			f.busy(tr("using ", "usando ") + d.Tool)
+		case "tool_finished":
+			c, took := f.calls[d.Call], time.Duration(0)
+			if !c.at.IsZero() {
+				took = time.Since(c.at)
+			}
+			f.used++
+			f.toolDone(d.Tool, c.args, d.ErrorKind, took)
+			f.think()
+		case "run_status":
+			if f.state = d; d.Status == conversation.RunRunning {
+				f.think()
+			}
+		}
+		return nil
+	})
+}
+
+func (f *follower) think() {
+	if f.answer == nil {
+		f.busy(tr("thinking", "pensando"))
+	}
+}
+
+func (f *follower) write(text string) {
+	f.rest()
+	text = printable(text)
+	if !f.rich {
+		f.printf("%s", text)
+		return
+	}
+	if f.answer == nil {
+		f.printf("\n")
+		f.answer = newMarkdown(f.width(), func(s string) { f.printf("%s", s) })
+	}
+	f.answer.add(text)
+}
+
+func (f *follower) endMessage() {
+	if f.answer != nil {
+		f.answer.end()
+		f.answer = nil
+	} else if f.printed {
+		f.printf("\n")
+	}
+	f.printed = false
+}
+
+func chatCommands() [][2]string {
+	return [][2]string{
+		{"/new", tr("start another conversation", "começa outra conversa")},
+		{"/tools", tr("list what it can use", "lista o que ele pode usar")},
+		{"/help", tr("show this", "mostra esta lista")},
+		{"/quit", tr("leave; Ctrl-C at the prompt also does", "sai; Ctrl-C sem nada em andamento também")},
+	}
+}
+
+// chat holds a conversation in the terminal.
+func chat(ctx context.Context, env environment, args []string) error {
+	f := newFlags(env, "chat")
+	message := f.String("m", "", "send one message and leave")
+	id := f.String("session", "", "continue an existing conversation")
+	last := f.Bool("c", false, "continue the last conversation")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if *message == "" {
+		*message = strings.Join(f.Args(), " ")
+	}
+	c := &chatter{env: env, console: newConsole(env), session: *id}
+	r, err := reach(ctx, env)
+	if errors.Is(err, errNotConfigured) && c.interactive() {
+		if err := setup(ctx, env, nil); err != nil {
+			return err
+		}
+		r, err = reach(ctx, env)
+	}
+	if err != nil {
+		return err
+	}
+	defer r.close()
+	c.api = r
+	if *last && c.session == "" {
+		if err := c.resumeLast(ctx); err != nil {
+			return err
+		}
+	}
+	if *message != "" {
+		return c.interruptible(ctx, func(ctx context.Context) error { return c.turn(ctx, *message) })
+	}
+	if err := c.greet(ctx); err != nil {
+		return err
+	}
+	for {
+		var line string
+		err := c.interruptible(ctx, func(ctx context.Context) (err error) { line, err = c.ask(ctx, c.prompt()); return err })
+		if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
+			c.printf("\n")
+			return nil
+		}
+		switch {
+		case err != nil:
+			return err
+		case line == "":
+		case line == "/quit" || line == "/exit":
+			return nil
+		case line == "/help":
+			c.table(chatCommands())
+		case line == "/new":
+			c.session = ""
+			c.printf("%s\n", tr("  This is a new conversation.", "  Esta é uma conversa nova."))
+		default:
+			run := func(ctx context.Context) error { return c.turn(ctx, line) }
+			if line == "/tools" {
+				run = c.listTools
+			}
+			if err := c.interruptible(ctx, run); ctx.Err() != nil {
+				return nil //nolint:nilerr // the program was asked to end
+			} else if err != nil && !errors.Is(err, context.Canceled) {
+				c.problem(err)
+			}
+		}
+	}
+}
+
+type chatter struct {
+	env     environment
+	api     *remote
+	session string
+	*console
+}
+
+// greet opens the conversation with what the user is talking to.
+func (c *chatter) greet(ctx context.Context) error {
+	var me identity.User
+	if err := c.api.call(ctx, http.MethodGet, "/v1/me", nil, &me); err != nil {
+		return err
+	}
+	var tools struct{ Data []struct{} }
+	if err := c.api.call(ctx, http.MethodGet, "/v1/tools", nil, &tools); err != nil {
+		return err
+	}
+	c.welcome(app.Version, append(append([][2]string{{tr("you", "você"), me.Name}}, c.api.facts...),
+		[2]string{tr("tools", "ferramentas"), fmt.Sprintf("%d · /tools", len(tools.Data))}))
+	return nil
+}
+
+// interruptible runs f with a context that Ctrl-C ends, so that it stops an answer and not the program.
+func (c *chatter) interruptible(ctx context.Context, f func(context.Context) error) error {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	return f(ctx)
+}
+
+func (c *chatter) resumeLast(ctx context.Context) error {
+	var found struct{ Data []conversation.Session }
+	if err := c.api.call(ctx, http.MethodGet, "/v1/sessions?limit=50", nil, &found); err != nil {
+		return err
+	}
+	for _, s := range found.Data {
+		if s.Kind == conversation.Interactive {
+			c.session = s.ID.String()
+			if s.Title != "" {
+				c.printf("%s\n", muted.Render(tr("Continuing: ", "Continuando: ")+printable(s.Title)))
+			}
+			return nil
+		}
+	}
+	return errors.New("there is no conversation to continue")
+}
+
+func (c *chatter) listTools(ctx context.Context) error {
+	var rows [][2]string
+	var found struct {
+		Data []struct{ ID, Description string }
+	}
+	if err := c.api.call(ctx, http.MethodGet, "/v1/tools", nil, &found); err != nil {
+		return err
+	}
+	for _, t := range found.Data {
+		first, _, _ := strings.Cut(t.Description, ". ")
+		rows = append(rows, [2]string{t.ID, strings.TrimSuffix(first, ".")})
+	}
+	c.table(rows)
+	return nil
+}
+
+// turn sends a message and follows the run through approvals and reconnections.
+func (c *chatter) turn(ctx context.Context, message string) error {
+	if c.session == "" {
+		var s conversation.Session
+		if err := c.api.call(ctx, http.MethodPost, "/v1/sessions", map[string]string{}, &s); err != nil {
+			return err
+		}
+		c.session = s.ID.String()
+	}
+	f := &follower{screen: c.screen, calls: map[string]startedTool{}}
+	defer f.rest()
+	started := time.Now()
+	f.think()
+	resp, err := c.api.send(ctx, http.MethodPost, "/v1/sessions/"+c.session+"/runs", map[string]any{"message": message, "stream": true})
+	if err != nil {
+		return err
+	}
+	f.run = resp.Header.Get(httptransport.RunHeader)
+	defer func() {
+		if ctx.Err() != nil && !f.state.Status.Final() {
+			c.cancel(ctx, f)
+		}
+	}()
+	for failures := 0; ; {
+		err := f.read(resp.Body)
+		_ = resp.Body.Close()
+		f.rest()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			if failures++; failures > 5 {
+				return fmt.Errorf("the connection keeps dropping: %w", err)
+			}
+			time.Sleep(time.Second)
+		}
+		switch {
+		case f.state.Status == conversation.RunWaitingApproval:
+			err := c.approve(ctx, f.run)
+			if errors.Is(err, io.EOF) && c.interactive() { // Ctrl-C while answering
+				c.cancel(ctx, f)
+				return nil
+			}
+			if errors.Is(err, io.EOF) {
+				return errors.New(tr("it waits for an answer from you; run it on a terminal", "ele espera uma resposta sua; rode em um terminal"))
+			}
+			if err != nil {
+				return err
+			}
+			for id, call := range f.calls { // the wait for the user is not time of the tool
+				call.at = time.Now()
+				f.calls[id] = call
+			}
+			f.think()
+		case f.state.Status.Final():
+			f.endMessage()
+			c.sum(ctx, f, time.Since(started))
+			if f.state.Status == conversation.RunFailed {
+				return fmt.Errorf("the run stopped: %s %s", f.state.StopReason, f.state.Error)
+			}
+			return nil
+		}
+		// Queued again, paused and approved, or cut: go on from the last event.
+		if resp, err = c.api.send(ctx, http.MethodPost, "/v1/runs/"+f.run+"/resume?after="+f.last, nil); err != nil {
+			if resp, err = c.api.send(ctx, http.MethodGet, "/v1/runs/"+f.run+"/events?after="+f.last, nil); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// sum closes a turn with what it took.
+func (c *chatter) sum(ctx context.Context, f *follower, took time.Duration) {
+	if !c.rich {
+		return
+	}
+	var run conversation.Run
+	tokens, tools := "", ""
+	if c.api.call(ctx, http.MethodGet, "/v1/runs/"+f.run, nil, &run) == nil {
+		tokens = fmt.Sprintf("%d tokens", run.InputTokens+run.OutputTokens)
+	}
+	switch f.used {
+	case 0:
+	case 1:
+		tools = tr("1 tool", "1 ferramenta")
+	default:
+		tools = fmt.Sprintf("%d %s", f.used, tr("tools", "ferramentas"))
+	}
+	c.footer(fmt.Sprintf("%.1fs", took.Seconds()), tools, tokens)
+}
+
+// cancel ends the run even when ctx is over.
+func (c *chatter) cancel(ctx context.Context, f *follower) {
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := c.api.call(bg, http.MethodPost, "/v1/runs/"+f.run+"/cancel", nil, nil); err == nil {
+		// The next message is refused while this run lasts.
+		for run := (conversation.Run{}); c.api.call(bg, http.MethodGet, "/v1/runs/"+f.run, nil, &run) == nil && !run.Status.Final(); {
+			time.Sleep(50 * time.Millisecond)
+		}
+		c.printf("\n%s\n", tr("[cancelled]", "[cancelado]"))
+	}
+}
+
+// approve shows each pending action of the run with its exact arguments. Anything but yes denies.
+func (c *chatter) approve(ctx context.Context, run string) error {
+	var pending struct{ Data []permissions.Approval }
+	if err := c.api.call(ctx, http.MethodGet, "/v1/approvals?status=pending", nil, &pending); err != nil {
+		return err
+	}
+	for _, a := range pending.Data {
+		if a.RunID.String() != run {
+			continue
+		}
+		if a.Kind == permissions.QuestionAsked {
+			if err := c.answer(ctx, a); err != nil {
+				return err
+			}
+			continue
+		}
+		c.request(a.ToolID, a.Reason, a.Arguments)
+		answer, err := c.ask(ctx, "  "+c.reduce(warn.Render(tr("Allow?", "Permitir?")))+tr(" [y/N, or why not] ", " [s/N, ou diga por que não] "))
+		if err != nil {
+			return err
+		}
+		decision := map[string]string{"decision": "deny"}
+		switch no := []string{"", "n", "no", "nao", "não"}; {
+		case isYes(answer):
+			decision["decision"] = "approve"
+		case slices.Contains(no, strings.ToLower(answer)):
+		default:
+			decision["note"] = answer
+		}
+		if err := c.api.call(ctx, http.MethodPost, "/v1/approvals/"+a.ID.String(), decision, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// printable stops text from outside from controlling the terminal, for example to hide a command.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && (r < 32 || r == 127 || (r >= 0x80 && r < 0xa0) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)) {
+			return '\uFFFD'
+		}
+		return r
+	}, s)
+}
+
+// answer shows the questions of the agent and sends what the user says. An empty line skips one.
+func (c *chatter) answer(ctx context.Context, a permissions.Approval) error {
+	var asked struct{ Questions []permissions.Question }
+	if err := json.Unmarshal(a.Arguments, &asked); err != nil {
+		return err
+	}
+	answers := make([]permissions.Answer, len(asked.Questions))
+	for i, q := range asked.Questions {
+		c.heading(printable(q.Question))
+		c.options(q.Choices)
+		prompt := tr("Answer: ", "Resposta: ")
+		switch {
+		case q.Multiple:
+			prompt = tr("Numbers separated by commas, or your own words: ", "Números separados por vírgula, ou com suas palavras: ")
+		case len(q.Choices) > 0:
+			prompt = tr("Number, or your own words: ", "Número, ou com suas palavras: ")
+		}
+		line, err := c.ask(ctx, prompt)
+		if err != nil {
+			return err
+		}
+		answers[i] = pick(q, line)
+	}
+	return c.api.call(ctx, http.MethodPost, "/v1/approvals/"+a.ID.String(), map[string]any{"decision": "answer", "answers": answers}, nil)
+}
+
+// pick reads numbers as choices, and anything else as text.
+func pick(q permissions.Question, line string) permissions.Answer {
+	var picked []string
+	for field := range strings.FieldsFuncSeq(line, func(r rune) bool { return r == ',' || r == ' ' }) {
+		n, err := strconv.Atoi(field)
+		if err != nil || n < 1 || n > len(q.Choices) || (len(picked) > 0 && !q.Multiple) {
+			return permissions.Answer{Text: line}
+		}
+		if !slices.Contains(picked, q.Choices[n-1]) {
+			picked = append(picked, q.Choices[n-1])
+		}
+	}
+	return permissions.Answer{Choices: picked}
+}

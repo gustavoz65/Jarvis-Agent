@@ -1,0 +1,60 @@
+package tests
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gustavoz65/jarvis-agent/internal/testdb"
+	"github.com/gustavoz65/jarvis-agent/internal/testllm"
+)
+
+// TestOneMachine installs and uses Jarvis with nothing but the command, as a person does.
+func TestOneMachine(t *testing.T) {
+	m := testllm.New(t, func(r testllm.Request) testllm.Reply {
+		if last := r.Last(); last.Role == "tool" {
+			return testllm.Say("Saved: %s", last.Content)
+		} else if strings.Contains(last.Content, "note") {
+			return testllm.Use("fs_write", map[string]any{"path": "note.txt", "content": "hi"})
+		}
+		return testllm.Say("heard %d words", len(strings.Fields(r.Last().Content)))
+	})
+	home := t.TempDir()
+	config, workspace := filepath.Join(home, "settings", "config.env"), filepath.Join(home, "files")
+	s := &system{t: t, env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "JARVIS_CONFIG=" + config, "JARVIS_KEYCHAIN=off"}}
+
+	if _, errOut, err := s.try("", "hello"); err == nil || !strings.Contains(errOut, "jarvis setup") {
+		t.Fatalf("without configuration: %v %s", err, errOut)
+	}
+	if out, errOut, err := s.try("1\nnot a database\n", "setup"); err == nil || !strings.Contains(out, "did not work") || !strings.Contains(errOut, "nothing was stored") {
+		t.Errorf("abandoned setup: %v %s %s", err, out, errOut)
+	}
+	if _, err := os.Stat(config); err == nil {
+		t.Error("an abandoned setup stored something")
+	}
+	out := s.cli(strings.Join([]string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "n", "n", "Ana", ""}, "\n"), "setup")
+	if !strings.Contains(out, "The model answered") || strings.Contains(out, "test-key") {
+		t.Fatalf("setup: %s", out)
+	}
+	if info, err := os.Stat(config); err != nil || info.Mode().Perm() != fs.FileMode(0o600) {
+		t.Errorf("settings: %v %v", info, err)
+	}
+
+	if out := s.cli("", "what", "time", "is", "it"); out != "heard 4 words\n" {
+		t.Errorf("words as a message: %q", out)
+	}
+	if out := s.cli("", "-c", "and now?"); !strings.Contains(out, "Continuing: what time is it") || !strings.Contains(out, "heard 2 words") {
+		t.Errorf("continued: %q", out)
+	}
+	if out := s.cli("/tools\nwrite a note\ny\n/quit\n"); !strings.Contains(out, "some-model") || !strings.Contains(out, "fs.write") || !strings.Contains(out, "Saved") {
+		t.Errorf("conversation: %s", out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(workspace, "note.txt")); string(b) != "hi" {
+		t.Errorf("note: %q", b)
+	}
+	if _, errOut, err := s.try("", "user", "lst"); err == nil || !strings.Contains(errOut, "unknown command") {
+		t.Errorf("mistyped command: %v %s", err, errOut)
+	}
+}
