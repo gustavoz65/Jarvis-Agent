@@ -43,7 +43,10 @@ func TestVoiceOfAService(t *testing.T) {
 	run := func(answers ...string) (map[string]string, string) {
 		t.Helper()
 		var out bytes.Buffer
-		env := environment{in: strings.NewReader(strings.Join(answers, "\n") + "\n"), out: &out, settings: &settings{env: func(name string) (string, bool) { v, ok := map[string]string{"JARVIS_SPEECH_BASE_URL": srv.URL}[name]; return v, ok }}}
+		env := environment{in: strings.NewReader(strings.Join(answers, "\n") + "\n"), out: &out, settings: &settings{env: func(name string) (string, bool) {
+			v, ok := map[string]string{"JARVIS_SPEECH_BASE_URL": srv.URL}[name]
+			return v, ok
+		}}}
 		w := &wizard{env: env, console: newConsole(env), set: map[string]string{"JARVIS_SPEECH_MODEL": "of another service"}}
 		if err := w.speech(t.Context()); err != nil {
 			t.Fatalf("%v\n%s", err, out.String())
