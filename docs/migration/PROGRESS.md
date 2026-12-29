@@ -11,7 +11,7 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 | 4. Memória | Concluída |
 | 5. Autonomia | Concluída |
 | 6. Automação | Concluída no que é software, com firmware para o ESP32. Falta provar com hardware real |
-| 7. Consolidação | Em andamento |
+| 7. Consolidação | Concluída, menos o que a tabela abaixo diz. O que ficou de fora está como ⏸ na [paridade](FEATURE_PARITY.md) |
 
 ## O que falta provar
 

@@ -79,7 +79,7 @@ func place(user uuid.UUID, l Login) string {
 // Save stores a login.
 func (s *Service) Save(ctx context.Context, user uuid.UUID, r Request) (Login, error) {
 	if s.Box == nil {
-		return Login{}, apperr.Unavailablef("the vault needs JARVIS_VAULT_KEY; `jarvis setup` creates it")
+		return Login{}, apperr.Unavailablef("logins are encrypted with JARVIS_VAULT_KEY, which is not set where the agent runs. Create one with `openssl rand -base64 32`, or on your own machine with `jarvis setup`")
 	}
 	origin, err := Origin(strings.TrimSpace(r.URL))
 	if err != nil {
