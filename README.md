@@ -10,6 +10,7 @@ escrito em Python. Nenhum código Python é usado aqui; a referência para compa
 | O que já funciona e o que falta | [Paridade](docs/migration/FEATURE_PARITY.md) e [progresso](docs/migration/PROGRESS.md) |
 | Como está organizado | [Arquitetura](docs/architecture/GO_TARGET_ARCHITECTURE.md) |
 | Como um run é executado | [Agent Engine](docs/architecture/AGENT_ENGINE.md) |
+| Como ligar um ESP32 a um servidor fora de casa | [Guia do ESP32](docs/ESP32.md) |
 | O que protege o sistema | [Modelo de segurança](docs/architecture/SECURITY_MODEL.md) |
 
 ## Instalar e usar
@@ -132,14 +133,17 @@ Depois é pedir: `jarvis ligue o pc do escritório`. A máquina controla os apar
 aberto nela; `jarvis serve` deixa rodando. Lâmpadas e tomadas de fabricantes (Tuya, Zigbee, Home Assistant)
 ainda não têm driver.
 
-Quando o servidor fica fora de casa, um gateway roda em uma máquina da rede, que pode ser um Raspberry Pi:
+Com o servidor fora de casa, em uma VPS, um ESP32 em casa fala direto com ele e controla relés e o PC, sem outro
+computador ligado. O mesmo comando grava e configura a placa pelo USB: veja o [guia do ESP32](docs/ESP32.md).
+
+No lugar da placa, um gateway pode rodar em uma máquina da rede, como um Raspberry Pi:
 
 ```bash
 jarvis gateway add -user ID_DO_USUARIO -name casa     # na instalação do servidor; mostra o token uma vez
 JARVIS_URL=https://sua-api JARVIS_GATEWAY_TOKEN=jvg_... JARVIS_GATEWAY_CONFIG=casa.yaml gateway
 ```
 
-O formato de `casa.yaml` e o contrato para aparelhos próprios (ESP32) estão em
+O formato de `casa.yaml` e o contrato para aparelhos próprios estão em
 [Protocolo de dispositivos](docs/architecture/DEVICE_PROTOCOL.md).
 
 ## Vercel e Neon
@@ -175,7 +179,8 @@ go vet ./... && go test -race ./...
 Para testar contra o modelo real, que consome a sua cota:
 `JARVIS_LIVE_TEST=1 NVIDIA_API_KEY=... go test -run Live ./internal/llm/nvidia`.
 
-Uma tag `v*` publica os binários que os instaladores baixam (`scripts/release.sh`).
+Uma tag `v*` publica os binários que os instaladores baixam, com o firmware do ESP32 dentro (`scripts/firmware.sh` e
+`scripts/release.sh`). `scripts/firmware.sh dev emulator` prepara os testes da placa, que rodam no QEMU.
 
 Uma ferramenta nova implementa `tools.Tool` e é registrada em `internal/app`; o motor não muda.
 

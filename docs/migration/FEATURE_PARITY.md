@@ -75,7 +75,8 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Função na Vercel | API sem servidor | não existe | Neon | `api/index.go`, `vercel.json` | Mesmo handler, runs em fatias | Handler testado localmente; **deploy real pendente** | 🟡 |
 | Gateway de chat | Telegram, Slack e outros | `gateway/`, `plugins/platforms/` | API | — | Um adaptador por vez | — | ⏸ |
 | Dispositivos | Automação física | não existe no núcleo | — | `internal/devices`, `internal/gateway`, `cmd/gateway` | Novo | Resultado observado, não envio. Provado com aparelhos HTTP e TCP simulados na rede local; **hardware real pendente** | 🟡 |
-| ESP32, MQTT, infravermelho | Aparelhos específicos | não existe no núcleo | — | drivers de `internal/gateway` | Contrato HTTP pronto | — | ⏸ |
+| ESP32 | Relés e PC sem outro computador na casa | não existe no núcleo | — | `firmware/esp32`, `internal/esp32` | Novo, em C com ESP-IDF; o comando `jarvis` grava e configura | Provado no emulador da Espressif, não em placa real | 🟡 |
+| MQTT, infravermelho | Aparelhos específicos | não existe no núcleo | — | drivers de `internal/gateway` | Contrato HTTP pronto | — | ⏸ |
 | ACP | Editores | `acp_adapter/` | Loop | — | — | — | ⏸ |
 | Desktop, TUI, dashboard | Interfaces | `apps/`, `ui-tui/`, `web/` | — | — | — | — | 🚫 |
 | Atualizador, cobrança, portal | Produto da Nous | `hermes_cli/update_cmd*`, `agent/billing_*` | — | — | — | — | 🚫 |

@@ -1,7 +1,8 @@
 # Protocolo de dispositivos
 
-Dois protocolos independentes: o da nuvem com o gateway doméstico e o do gateway com aparelhos simples,
-como um ESP32.
+Dois protocolos independentes: o da nuvem com o gateway doméstico e o do gateway com aparelhos simples.
+O papel de gateway também cabe a um ESP32 sozinho: o [firmware](../../firmware/esp32) fala o primeiro protocolo
+direto com o servidor. O [guia](../ESP32.md) mostra como usar.
 
 ## Gateway doméstico
 
@@ -36,7 +37,7 @@ devices:
 | Chamada (token `jvg_…`) | Efeito |
 |---|---|
 | `PUT /v1/gateway` | Anuncia instância, boot e dispositivos. Resolve o que a instância anterior deixou pela metade |
-| `POST /v1/gateway/lease` | Espera até 25 s por um comando; `204` se não houver. Também é o sinal de vida |
+| `POST /v1/gateway/lease` | Espera até 25 s por um comando; `204` se não houver. Também é o sinal de vida. `401`: o token foi revogado, também no meio da espera |
 | `POST /v1/gateway/commands/{id}/start` | Último aviso antes de agir. `409`: o comando venceu ou é de outro, não execute |
 | `POST /v1/gateway/commands/{id}/result` | `succeeded`, `failed` ou `unknown`, com o estado observado |
 
@@ -54,9 +55,9 @@ devices:
 - Um comando não retirado em 90 s vence e nunca é executado.
 - Desligar e reiniciar nunca são reenviados depois de uma interrupção. Os demais podem ser.
 
-## Aparelhos simples (ESP32)
+## Aparelhos simples
 
-Um recurso HTTP na rede local representa o aparelho:
+Um recurso HTTP na rede local representa um aparelho feito por você:
 
 ```
 GET /            → 200 {"state":"on"}      ou "off": o estado real do relé, não o último pedido
@@ -65,5 +66,5 @@ Authorization: Bearer <token>              se houver token_file
 ```
 
 O gateway sempre lê o estado depois de escrever. Todo o protocolo está coberto por testes com um servidor
-HTTP real; o firmware do ESP32 ainda não existe neste repositório. MQTT, infravermelho, TVs e
+HTTP real. MQTT, infravermelho, TVs e
 ar-condicionado entram como novos drivers de `internal/gateway`, sem mudar API, fila ou ferramentas.

@@ -6,12 +6,12 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 |---|---|
 | 0. Engenharia reversa | Concluída |
 | 1. Fundação Go | Concluída |
-| 2. Agent Core | Concluída, exceto a validação com o modelo real |
+| 2. Agent Core | Concluída, em uso com modelos da NVIDIA; falta o Kimi K3.1 Pro |
 | 3. Tool Engine | Concluída |
 | 4. Memória | Concluída |
 | 5. Autonomia | Concluída |
-| 6. Automação | Concluída no que é software. Falta provar com hardware real; não há firmware |
-| 7. Consolidação | Em andamento: falta usar com o modelo real antes de remover qualquer Python |
+| 6. Automação | Concluída no que é software, com firmware para o ESP32. Falta provar com hardware real |
+| 7. Consolidação | Em andamento |
 
 ## O que falta provar
 
@@ -21,11 +21,15 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 | Neon | Rede bloqueada aqui; os testes usam PostgreSQL 16 local e o Compose usa o 17 | `jarvis migrate` e a API apontando para ele |
 | Vercel | Rede bloqueada aqui; o handler foi testado localmente | Deploy deste repositório |
 | Wake-on-LAN e desligamento | Nenhum computador real disponível | Um gateway na rede de casa |
+| Placa ESP32: Wi-Fi, gravação pelo USB, relé | Nenhuma placa disponível; provado no emulador | [Guia do ESP32](../ESP32.md) com uma placa |
+| Vozes da Fish Audio | Rede bloqueada aqui; o formato é o das bibliotecas oficiais deles | `jarvis setup` com uma chave |
 
 ## Como foi verificado (29/12/2026)
 
 - `go vet`, `golangci-lint` e `go test -race ./...`, com PostgreSQL e Chromium reais.
-- `tests/e2e_test.go`: os quatro binários juntos, do banco vazio até a lâmpada acesa, incluindo recusa e
+- `tests/esp32_test.go`: o firmware em um ESP32 emulado contra a API e o worker, por HTTPS.
+- `tests/local_test.go`: instalação, configuração e conversa em uma máquina só, também no Windows.
+- `tests/e2e_test.go`: os binários do servidor e do gateway juntos, do banco vazio até a lâmpada acesa, incluindo recusa e
   aprovação pelo chat, encerramento limpo e worker morto com `kill -9` no meio de um run.
 - Imagem Docker construída, e a stack do Compose migrou, conversou e gravou um arquivo aprovado.
 
