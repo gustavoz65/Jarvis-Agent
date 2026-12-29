@@ -12,7 +12,7 @@ Nenhum código Python é usado aqui; a referência para comparação é o
 |---|---|
 | Controla computadores, relés e aparelhos com HTTP | `jarvis desliga o pc do escritório` |
 | Usa serviços que falam MCP, como o Home Assistant | `jarvis apaga as luzes da sala` |
-| Usa os programas abertos na tela (Windows) | `jarvis abre o spotify e aumenta o volume` |
+| Usa os programas abertos na tela (Windows) | `jarvis abre o bloco de notas e escreve a lista de compras` |
 | Lê e escreve arquivos, roda comandos e scripts isolados | `jarvis organiza esta pasta por mês` |
 | Busca na web, lê páginas e usa um navegador | `jarvis acha o manual da minha impressora` |
 | Vê imagens, cria imagens e fala as respostas | `jarvis o que tem na foto.jpg?` |
