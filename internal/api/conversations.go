@@ -20,6 +20,7 @@ type ConversationStore interface {
 	UserSession(ctx context.Context, user, id uuid.UUID) (conversation.Session, error)
 	Sessions(ctx context.Context, user uuid.UUID, kind conversation.SessionKind, limit int) ([]conversation.Session, error)
 	ArchiveSession(ctx context.Context, user, id uuid.UUID) error
+	Forget(ctx context.Context, user uuid.UUID) (conversation.Forgotten, error)
 	History(ctx context.Context, user, session uuid.UUID, after int64, limit int) ([]conversation.Message, error)
 	CreateRun(ctx context.Context, n conversation.NewRun) (conversation.Run, bool, error)
 	UserRun(ctx context.Context, user, id uuid.UUID) (conversation.Run, error)

@@ -90,6 +90,7 @@ var memoryRoutes = []route{
 	{"GET /v1/memories", api.OpListMemories, decode[api.MemoryQuery], encode(200)},
 	{"POST /v1/memories", api.OpCreateMemory, decode[api.MemoryRequest], encode(201)},
 	{"GET /v1/memories/search", api.OpSearchMemories, decode[api.MemoryQuery], encode(200)},
+	{"POST /v1/forget", api.OpForget, decode[api.Empty], encode(200)},
 	{"PUT /v1/memories/{id}", api.OpUpdateMemory, decode[api.MemoryRequest], encode(200)},
 	{"DELETE /v1/memories/{id}", api.OpDeleteMemory, decode[api.ByID], encode(204)},
 	{"POST /v1/memories/{id}/confirm", api.OpConfirmMemory, decode[api.ByID], encode(200)},

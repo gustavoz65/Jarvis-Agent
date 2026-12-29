@@ -266,7 +266,7 @@ func TestMemoryLifecycle(t *testing.T) {
 	}
 
 	second := c.session()
-	if !strings.Contains(m.Seen()[0].System(), "personal AI agent") || strings.Contains(m.Seen()[0].System(), "short answers") {
+	if !strings.Contains(m.Seen()[0].System(), "own agent") || !strings.Contains(m.Seen()[0].System(), "Nothing about the user is noted") || strings.Contains(m.Seen()[0].System(), "short answers") {
 		t.Error("the prompt of a running session changed")
 	}
 	if got := say(second, "any cycling plans?"); !strings.Contains(got, "garage") || !strings.Contains(got, "unconfirmed") {
@@ -309,5 +309,24 @@ func TestMemoryLifecycle(t *testing.T) {
 	c.do("DELETE", "/v1/memories/"+mem.Data[0].ID.String(), nil, 204, nil)
 	if n := 0; a.Store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM memory_embeddings`).Scan(&n) != nil || n != 1 {
 		t.Errorf("%d vectors left", n)
+	}
+
+	// Forgetting takes everything of this user but the conversation that waits for a decision.
+	if _, err := a.Store.Pool().Exec(t.Context(), `UPDATE runs SET status = 'waiting_approval' WHERE id = (SELECT id FROM runs WHERE session_id = $1 LIMIT 1)`, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	other.do("POST", "/v1/memories", map[string]any{"kind": "notes", "content": "Eve's own note"}, 201, nil)
+	var gone conversation.Forgotten
+	c.do("POST", "/v1/forget", nil, 200, &gone)
+	if gone != (conversation.Forgotten{Memories: 1, Conversations: 1, InProgress: 1}) {
+		t.Errorf("forgotten: %+v", gone)
+	}
+	c.do("GET", "/v1/sessions/"+first.ID.String(), nil, 404, nil)
+	c.do("GET", "/v1/sessions/"+second.ID.String(), nil, 200, nil)
+	if c.do("GET", "/v1/memories", nil, 200, &mem); len(mem.Data) != 0 {
+		t.Errorf("memories left: %+v", mem.Data)
+	}
+	if other.do("GET", "/v1/memories", nil, 200, &mem); len(mem.Data) != 1 {
+		t.Error("another user's memory was erased")
 	}
 }

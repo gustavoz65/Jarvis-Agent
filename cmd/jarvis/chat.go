@@ -227,6 +227,7 @@ func (f *follower) endMessage() {
 func chatCommands() [][2]string {
 	return [][2]string{
 		{"/new", tr("start another conversation", "começa outra conversa")},
+		{"/forget", tr("erase what it remembers and the earlier conversations", "apaga o que ele lembra e as conversas antigas")},
 		{"/board", tr("the work in progress and what waits for you; /board 3 opens a card", "o trabalho em andamento e o que espera você; /board 3 abre um cartão")},
 		{"/tools", tr("list what it can use", "lista o que ele pode usar")},
 		{"/help", tr("show this", "mostra esta lista")},
@@ -296,6 +297,9 @@ func chat(ctx context.Context, env environment, args []string) error {
 			c.printf("%s\n", tr("  This is a new conversation.", "  Esta é uma conversa nova."))
 		default:
 			run := func(ctx context.Context) error { return c.turn(ctx, line) }
+			if line == "/forget" || line == "/esquecer" {
+				run = c.forget
+			}
 			if words := strings.Fields(line); line == "/tools" {
 				run = c.listTools
 			} else if words[0] == "/board" {
@@ -308,6 +312,24 @@ func chat(ctx context.Context, env environment, args []string) error {
 			}
 		}
 	}
+}
+
+// forget erases the past, after a confirmation.
+func (c *chatter) forget(ctx context.Context) error {
+	answer, err := c.ask(ctx, tr("  Erase all memories and all conversations, this one too? There is no way back. [y/N] ", "  Apagar todas as memórias e todas as conversas, inclusive esta? Não tem volta. [s/N] "))
+	if err != nil || !isYes(answer) {
+		return err
+	}
+	var f conversation.Forgotten
+	if err := c.api.call(ctx, http.MethodPost, "/v1/forget", nil, &f); err != nil {
+		return err
+	}
+	c.session = ""
+	c.printf(tr("  Erased: %d memories and %d conversations.\n", "  Apagado: %d memórias e %d conversas.\n"), f.Memories, f.Conversations)
+	if f.InProgress > 0 {
+		c.printf(tr("  %d conversations stayed because work is in progress in them.\n", "  %d conversas ficaram, porque têm trabalho em andamento.\n"), f.InProgress)
+	}
+	return nil
 }
 
 type chatter struct {

@@ -20,6 +20,13 @@ const (
 	Subagent    SessionKind = "subagent"
 )
 
+// Forgotten counts what was erased, and the conversations that stayed because work is in progress.
+type Forgotten struct {
+	Memories      int64 `json:"memories"`
+	Conversations int64 `json:"conversations"`
+	InProgress    int64 `json:"in_progress"`
+}
+
 // Session is one conversation of a user with the agent.
 type Session struct {
 	ID           uuid.UUID   `json:"id"`

@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/conversation"
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/memory"
 )
@@ -18,6 +19,7 @@ const (
 	OpDeleteMemory   Operation = "delete_memory"
 	OpConfirmMemory  Operation = "confirm_memory"
 	OpSearchMemories Operation = "search_memories"
+	OpForget         Operation = "forget"
 )
 
 func (s *Service) memoryOperations() map[Operation]binding {
@@ -27,6 +29,7 @@ func (s *Service) memoryOperations() map[Operation]binding {
 		OpCreateMemory:   {identity.ScopeManage, operation(s.createMemory)},
 		OpUpdateMemory:   {identity.ScopeManage, operation(s.updateMemory)},
 		OpDeleteMemory:   {identity.ScopeManage, operation(s.deleteMemory)},
+		OpForget:         {identity.ScopeManage, operation(s.forget)},
 		OpConfirmMemory:  {identity.ScopeManage, operation(s.confirmMemory)},
 	}
 }
@@ -88,6 +91,11 @@ func (s *Service) updateMemory(ctx context.Context, c identity.Caller, r MemoryR
 func (s *Service) deleteMemory(ctx context.Context, c identity.Caller, r ByID) (Empty, error) {
 	_, err := s.Memory.Apply(ctx, c.User.ID, memory.UserStated, []memory.Op{{Action: memory.Remove, ID: r.ID}})
 	return Empty{}, err
+}
+
+// forget erases the past: memories and conversations.
+func (s *Service) forget(ctx context.Context, c identity.Caller, _ Empty) (conversation.Forgotten, error) {
+	return s.Conversations.Forget(ctx, c.User.ID)
 }
 
 func (s *Service) confirmMemory(ctx context.Context, c identity.Caller, r ByID) (memory.Memory, error) {

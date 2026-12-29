@@ -60,6 +60,26 @@ func (s *Store) ArchiveSession(ctx context.Context, user, id uuid.UUID) error {
 	return mustAffect(tag, err, apperr.Conflictf("the session has a run in progress"))
 }
 
+// Forget erases the memories of a user and the conversations, with their runs and messages. Those with
+// a run in progress stay. Work that has a place of its own, such as board cards and schedules, stays too.
+func (s *Store) Forget(ctx context.Context, user uuid.UUID) (f conversation.Forgotten, err error) {
+	err = s.tx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM memories WHERE user_id = $1`, user)
+		if err != nil {
+			return err
+		}
+		f.Memories = tag.RowsAffected()
+		if err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM sessions s WHERE s.user_id = $1 AND NOT EXISTS (
+				SELECT 1 FROM runs r LEFT JOIN runs child ON child.parent_run_id = r.id WHERE r.session_id = s.id
+				AND (r.status IN ('queued', 'running', 'waiting_approval') OR child.status IN ('queued', 'running', 'waiting_approval'))) RETURNING s.kind)
+			SELECT count(*) FILTER (WHERE kind = $2) FROM gone`, user, conversation.Interactive).Scan(&f.Conversations); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT count(*) FROM sessions WHERE user_id = $1 AND kind = $2`, user, conversation.Interactive).Scan(&f.InProgress)
+	})
+	return f, err
+}
+
 const messageColumns = `m.id, m.session_id, coalesce(m.run_id, '00000000-0000-0000-0000-000000000000'), m.seq, m.role, m.kind, m.content, m.context, m.reasoning, m.tool_calls, m.tool_call_id, m.tool_name, m.compacted, m.created_at`
 
 func scanMessage(row pgx.CollectableRow) (conversation.Message, error) {

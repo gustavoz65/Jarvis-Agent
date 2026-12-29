@@ -24,6 +24,11 @@ O Hermes grava texto solto. Aqui cada memória diz de onde veio:
 O prompt separa os dois grupos e diz ao modelo que memórias não confirmadas são anotações dele, não
 fatos. `POST /v1/memories/{id}/confirm` promove; editar o conteúdo desfaz a confirmação.
 
+Esquecer é uma ação, nunca uma promessa do modelo: ele remove entradas com `memory.manage`, e `/forget` no
+terminal (`POST /v1/forget`) apaga todas as memórias e todas as conversas do usuário, com execuções e
+mensagens. Conversas com trabalho em andamento ficam, e o comando diz quantas. Quadro, agendamentos, skills,
+dispositivos e cofre não são memória e continuam.
+
 ## Gravação
 
 - Lote atômico: `add`, `patch` e `remove` em uma transação; o orçamento de caracteres é conferido só

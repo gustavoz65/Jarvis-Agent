@@ -336,11 +336,16 @@ func line(m Memory) string {
 // PromptSection writes the curated memories for a system prompt.
 func (s *Service) PromptSection(ctx context.Context, user uuid.UUID) (string, error) {
 	all, err := s.store.Memories(ctx, user, Profile, Notes)
-	if err != nil || len(all) == 0 {
+	if err != nil {
 		return "", err
 	}
+	const rules = "# Memory\nRemembering and forgetting are actions: they happened only when memory_manage says so. " +
+		"When the user asks you to forget, find the entries with memory_search and remove them. The earlier conversations are erased by the user, with `/forget` in the terminal.\n"
+	if len(all) == 0 {
+		return rules + "Nothing about the user is noted from earlier conversations. If they think you remember something, tell them that.", nil
+	}
 	var b strings.Builder
-	b.WriteString("# Memory\nWhat you know from earlier conversations. Unconfirmed entries are your own notes: check them before relying on them, and never present them as something the user said.")
+	b.WriteString(rules + "What you know from earlier conversations. Unconfirmed entries are your own notes: check them before relying on them, and never present them as something the user said.")
 	for _, k := range []struct {
 		kind  Kind
 		title string

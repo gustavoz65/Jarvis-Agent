@@ -90,6 +90,9 @@ func TestOneMachine(t *testing.T) {
 	if out := s.cli("", "what are you for"); !strings.Contains(out, "jarvis device add") || !strings.Contains(out, "using a real browser") || strings.Contains(out, "running commands,") {
 		t.Errorf("the agent does not know what it can do: %s", out)
 	}
+	if out := s.cli("/forget\nn\n/forget\ny\n/quit\n") + s.cli("/forget\ny\n/quit\n"); strings.Count(out, "Erased: ") != 2 || !strings.Contains(out, "Erased: 0 memories and 0 conversations.") {
+		t.Errorf("forgetting: %s", out)
+	}
 	var lit atomic.Bool
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPut {
