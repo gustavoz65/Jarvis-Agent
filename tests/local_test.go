@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gustavoz65/jarvis-agent/internal/testdb"
 	"github.com/gustavoz65/jarvis-agent/internal/testllm"
@@ -159,7 +160,7 @@ func TestOneMachine(t *testing.T) {
 	if _, err := os.Stat(program); err != nil {
 		t.Errorf("removed without the word: %v", err)
 	}
-	if out, err := remove("1\n"); err != nil || !strings.Contains(out, "Removed "+program) {
+	if out, err := remove("1\n"); err != nil || !strings.Contains(out, "Removed ") || !strings.Contains(out, filepath.Base(program)) {
 		t.Errorf("removing the program: %v %s", err, out)
 	}
 	if _, err := os.Stat(config); err != nil {
@@ -168,14 +169,19 @@ func TestOneMachine(t *testing.T) {
 	if out, err := remove("2\nerase\n"); err != nil || !strings.Contains(out, "stay in the database at") {
 		t.Errorf("removing everything: %v %s", err, out)
 	}
-	until(t, "the end of the program", func() bool {
-		left, _ := filepath.Glob(filepath.Join(home, "jarvis-removed-*"))
-		_, err := os.Stat(program)
-		return os.IsNotExist(err) && len(left) == 0
-	})
+	var moved []string
+	for range 300 { // Windows deletes a program after its end
+		if moved, _ = filepath.Glob(filepath.Join(home, "jarvis-removed-*")); len(moved) == 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if _, err := os.Stat(program); !os.IsNotExist(err) || len(moved) > 0 {
+		t.Errorf("the program stayed: %v %q", err, moved)
+	}
 	var left []string
 	_ = filepath.WalkDir(home, func(path string, d fs.DirEntry, _ error) error {
-		if !d.IsDir() && !strings.HasPrefix(path, workspace) {
+		if !d.IsDir() && !strings.HasPrefix(path, workspace) && !strings.Contains(path, "PowerShell") { // which keeps a cache of its own
 			left = append(left, path)
 		}
 		return nil

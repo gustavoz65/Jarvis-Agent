@@ -13,6 +13,17 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+// afterwards runs when this program is about to end. It waits for that, and for whoever still looks at
+// the file, such as an antivirus.
+const afterwards = `$ErrorActionPreference = 'SilentlyContinue'
+Wait-Process -Id $env:JARVIS_REMOVE_AFTER -Timeout 60
+foreach ($i in 1..30) {
+  Remove-Item -LiteralPath $env:JARVIS_REMOVE -Force
+  if (-not (Test-Path -LiteralPath $env:JARVIS_REMOVE)) { break }
+  Start-Sleep -Seconds 1
+}
+if (-not (Get-ChildItem -LiteralPath $env:JARVIS_REMOVE_DIR -Force)) { Remove-Item -LiteralPath $env:JARVIS_REMOVE_DIR }`
+
 // removeProgram deletes the installed command. Windows does not delete a program that is running, but
 // lets it move away; another process deletes it when this one has ended.
 func removeProgram(exe string) error {
@@ -25,10 +36,11 @@ func removeProgram(exe string) error {
 		}
 	}
 	dir := filepath.Dir(exe)
-	cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")) //nolint:gosec // of the system
+	cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), //nolint:gosec,noctx // of the system; it outlives this program
+		"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", afterwards)
 	cmd.Dir = os.TempDir()
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW,
-		CmdLine: fmt.Sprintf(`cmd.exe /d /c "ping -n 3 127.0.0.1 >nul & del /f /q "%s" "%s" & rmdir "%s""`, away, exe+".old", dir)}
+	cmd.Env = append(os.Environ(), fmt.Sprintf("JARVIS_REMOVE_AFTER=%d", os.Getpid()), "JARVIS_REMOVE="+away, "JARVIS_REMOVE_DIR="+dir)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
