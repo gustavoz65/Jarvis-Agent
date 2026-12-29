@@ -28,7 +28,7 @@ var (
 
 	accent = lipgloss.NewStyle().Foreground(moss).Bold(true)
 	soft   = lipgloss.NewStyle().Foreground(mossLight)
-	muted  = lipgloss.NewStyle().Foreground(moss).Faint(true)
+	muted  = lipgloss.NewStyle().Foreground(moss) // not faint: Windows Terminal makes that unreadable
 	warn   = lipgloss.NewStyle().Foreground(amber).Bold(true)
 	failed = lipgloss.NewStyle().Foreground(red).Bold(true)
 )
@@ -101,6 +101,15 @@ func (s *screen) busy(label string) {
 	}
 	s.stop = make(chan struct{})
 	go s.spin(s.stop)
+}
+
+// relabel changes what a spinner says, and does nothing when there is none.
+func (s *screen) relabel(label string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stop != nil {
+		s.label = label
+	}
 }
 
 func (s *screen) spin(stop chan struct{}) {

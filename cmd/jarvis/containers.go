@@ -29,10 +29,17 @@ const (
 	localWindow = 32768
 )
 
+// dockerCommand keeps the advertisements of the Docker command line out of the setup.
+func dockerCommand(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "docker", args...) //nolint:gosec // the words of this file, and a model name after --
+	cmd.Env = append(os.Environ(), "DOCKER_CLI_HINTS=false")
+	return cmd
+}
+
 // docker runs a Docker command and returns what it printed.
 func docker(ctx context.Context, env []string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "docker", args...) //nolint:gosec // the words of this file
-	cmd.Env = append(os.Environ(), env...)
+	cmd := dockerCommand(ctx, args...)
+	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.Output()
 	var failed *exec.ExitError
 	if errors.As(err, &failed) {
@@ -61,7 +68,7 @@ func download(ctx context.Context, image string, show bool) error {
 		_, err := docker(ctx, nil, "pull", "--quiet", image)
 		return err
 	}
-	cmd := exec.CommandContext(ctx, "docker", "pull", image) //nolint:gosec // an image of this file
+	cmd := dockerCommand(ctx, "pull", image)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
 }
@@ -166,7 +173,7 @@ func pullModel(ctx context.Context, name string, show bool) error {
 		_, err := docker(ctx, nil, "exec", modelContainer, "ollama", "pull", "--", name)
 		return err
 	}
-	cmd := exec.CommandContext(ctx, "docker", "exec", "--tty", modelContainer, "ollama", "pull", "--", name) //nolint:gosec // a name, never a flag
+	cmd := dockerCommand(ctx, "exec", "--tty", modelContainer, "ollama", "pull", "--", name)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
 }

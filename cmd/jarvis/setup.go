@@ -16,7 +16,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -30,13 +32,31 @@ import (
 type wizard struct {
 	env environment
 	*console
-	set map[string]string
+	set  map[string]string
+	skip atomic.Pointer[context.CancelFunc] // what Ctrl-C ends instead of the setup, while it is set
 }
 
 func setup(ctx context.Context, env environment, _ []string) error {
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
-	defer stop()
-	w := &wizard{env, newConsole(env), maps.Clone(env.settings.values)}
+	ctx, leave := context.WithCancel(ctx)
+	defer leave()
+	w := &wizard{env: env, console: newConsole(env), set: maps.Clone(env.settings.values)}
+	interrupts := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt)
+	defer signal.Stop(interrupts)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-interrupts:
+				if skip := w.skip.Load(); skip != nil {
+					(*skip)()
+				} else {
+					leave()
+				}
+			}
+		}
+	}()
 	w.welcome(app.Version, nil)
 	err := w.run(ctx)
 	if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
@@ -154,6 +174,9 @@ func (w *wizard) credential(ctx context.Context, name, question string) error {
 	a, err := w.secret(ctx, question+" ")
 	if a != "" {
 		w.set[name] = a
+		if w.interactive() { // nothing was shown while it was typed or pasted
+			w.say(tr("  received, %d characters", "  recebido, %d caracteres"), utf8.RuneCountInString(a))
+		}
 	}
 	return err
 }
@@ -307,9 +330,21 @@ func (w *wizard) testModel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	test, skip := context.WithCancel(ctx)
+	defer skip()
+	w.skip.Store(&skip)
+	defer w.skip.Store(nil)
 	w.busy(tr("waiting for the model", "esperando o modelo"))
-	err = app.CheckModel(ctx, cfg.LLM)
+	slow := time.AfterFunc(8*time.Second, func() {
+		w.relabel(tr("still waiting: a big model may take a minute to start. Ctrl-C skips the test", "ainda esperando: um modelo grande pode levar um minuto para começar. Ctrl-C pula o teste"))
+	})
+	err = app.CheckModel(test, cfg.LLM)
+	slow.Stop()
 	w.rest()
+	if test.Err() != nil && ctx.Err() == nil {
+		w.say("%s", tr("Test skipped.", "Teste pulado."))
+		return nil
+	}
 	if err == nil {
 		w.say("%s", tr("The model answered.", "O modelo respondeu."))
 	}
@@ -347,6 +382,7 @@ func (w *wizard) model(ctx context.Context) error {
 		case "1":
 			w.set["JARVIS_LLM_PROVIDER"] = "nvidia"
 			model = "moonshotai/kimi-k3.1-pro"
+			w.say("%s", tr("Every model of build.nvidia.com/models works here by its name. The big ones think longer; the flash ones answer sooner.", "Qualquer modelo de build.nvidia.com/models serve, pelo nome. Os grandes pensam mais; os flash respondem antes."))
 			err = w.credential(ctx, "NVIDIA_API_KEY", tr("Key:", "Chave:"))
 		case "2":
 			w.set["JARVIS_LLM_PROVIDER"] = "ollama"

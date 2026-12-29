@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -9,15 +11,27 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/llm"
 )
 
-// CheckModel asks the configured model for a word, which proves the address, the key and the model.
+// checkLimit is generous because hosted models may have a queue, or be started by the first message.
+const checkLimit = 2 * time.Minute
+
+// CheckModel sends the configured model a word. The first sign of an answer is enough: it proves the
+// address, the key and the model, and a model that thinks first may take long to finish.
 func CheckModel(ctx context.Context, cfg config.LLM) error {
 	cfg.MaxAttempts, cfg.Fallbacks = 1, nil
 	p, err := newProvider(cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, checkLimit)
 	defer cancel()
-	_, err = p.Complete(ctx, llm.Request{System: "Answer with one word.", Messages: []llm.Message{{Role: llm.RoleUser, Content: "Say ready."}}, MaxTokens: 512}, func(llm.StreamEvent) {})
+	answered := false
+	_, err = p.Complete(ctx, llm.Request{System: "Answer with one word.", Messages: []llm.Message{{Role: llm.RoleUser, Content: "Say ready."}}, MaxTokens: 512},
+		func(llm.StreamEvent) { answered = true; cancel() })
+	if answered {
+		return nil
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("the model did not answer in %s", checkLimit)
+	}
 	return err
 }
