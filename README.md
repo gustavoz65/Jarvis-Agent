@@ -37,6 +37,7 @@ Sem ele, o agente funciona sem essa ferramenta. Processos em segundo plano só e
 jarvis                   # abre a conversa; na primeira vez, configura
 jarvis liga o pc         # manda o pedido e sai
 jarvis -c e a impressora # continua a última conversa
+jarvis board             # o quadro: o que ele faz em segundo plano e o que espera você
 jarvis setup             # muda a configuração
 ```
 

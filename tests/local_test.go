@@ -64,6 +64,13 @@ func TestOneMachine(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(workspace, "made.txt")); string(b) != "made by a shell\n" {
 		t.Errorf("the command wrote %q", b)
 	}
+	if out := s.cli("", "board", "add", "water", "the", "plants") + s.cli("", "board") + s.cli("", "board", "1", "comment", "the", "red", "ones") + s.cli("", "board", "1"); !strings.Contains(out, "Card 1 is on the board") ||
+		!strings.Contains(out, "  1  water the plants") || !strings.Contains(out, "user: the red ones") {
+		t.Errorf("board: %s", out)
+	}
+	if out := s.cli("/board 1 archive\n/board\n/quit\n"); !strings.Contains(out, "The board is empty") {
+		t.Errorf("board in the conversation: %s", out)
+	}
 	if _, errOut, err := s.try("", "user", "lst"); err == nil || !strings.Contains(errOut, "unknown command") {
 		t.Errorf("mistyped command: %v %s", err, errOut)
 	}

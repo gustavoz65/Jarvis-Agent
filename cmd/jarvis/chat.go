@@ -217,6 +217,7 @@ func (f *follower) endMessage() {
 func chatCommands() [][2]string {
 	return [][2]string{
 		{"/new", tr("start another conversation", "começa outra conversa")},
+		{"/board", tr("the work in progress and what waits for you; /board 3 opens a card", "o trabalho em andamento e o que espera você; /board 3 abre um cartão")},
 		{"/tools", tr("list what it can use", "lista o que ele pode usar")},
 		{"/help", tr("show this", "mostra esta lista")},
 		{"/quit", tr("leave; Ctrl-C at the prompt also does", "sai; Ctrl-C sem nada em andamento também")},
@@ -280,8 +281,10 @@ func chat(ctx context.Context, env environment, args []string) error {
 			c.printf("%s\n", tr("  This is a new conversation.", "  Esta é uma conversa nova."))
 		default:
 			run := func(ctx context.Context) error { return c.turn(ctx, line) }
-			if line == "/tools" {
+			if words := strings.Fields(line); line == "/tools" {
 				run = c.listTools
+			} else if words[0] == "/board" {
+				run = func(ctx context.Context) error { return showBoard(ctx, c.api, c.screen, words[1:]) }
 			}
 			if err := c.interruptible(ctx, run); ctx.Err() != nil {
 				return nil //nolint:nilerr // the program was asked to end
