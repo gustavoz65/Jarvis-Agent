@@ -84,9 +84,10 @@ func groupRuns(group int) bool {
 	return false
 }
 
-func ours(info os.FileInfo) bool {
+// private reports whether a directory is of this user, and nobody else can write to it.
+func private(info os.FileInfo) bool {
 	s, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(s.Uid) == os.Getuid()
+	return ok && int(s.Uid) == os.Getuid() && info.Mode().Perm()&0o022 == 0
 }
 
 func stopGroup(group int, born string) error {

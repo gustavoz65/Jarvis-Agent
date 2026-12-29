@@ -19,6 +19,8 @@ func TestOneMachine(t *testing.T) {
 			return testllm.Say("Saved: %s", last.Content)
 		} else if strings.Contains(last.Content, "note") {
 			return testllm.Use("fs_write", map[string]any{"path": "note.txt", "content": "hi"})
+		} else if strings.Contains(last.Content, "command") {
+			return testllm.Use("terminal_run", map[string]any{"command": "echo made by a shell | tee made.txt"})
 		}
 		return testllm.Say("heard %d words", len(strings.Fields(r.Last().Content)))
 	})
@@ -36,7 +38,7 @@ func TestOneMachine(t *testing.T) {
 	if _, err := os.Stat(config); err == nil {
 		t.Error("an abandoned setup stored something")
 	}
-	out := s.cli(strings.Join([]string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "n", "n", "Ana", ""}, "\n"), "setup")
+	out := s.cli(strings.Join([]string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "y", "n", "Ana", ""}, "\n"), "setup")
 	if !strings.Contains(out, "The model answered") || strings.Contains(out, "test-key") {
 		t.Fatalf("setup: %s", out)
 	}
@@ -55,6 +57,12 @@ func TestOneMachine(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(workspace, "note.txt")); string(b) != "hi" {
 		t.Errorf("note: %q", b)
+	}
+	if out := s.cli("run a command\ny\n/quit\n"); !strings.Contains(out, "exit code: 0") {
+		t.Errorf("command: %s", out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(workspace, "made.txt")); string(b) != "made by a shell\n" {
+		t.Errorf("the command wrote %q", b)
 	}
 	if _, errOut, err := s.try("", "user", "lst"); err == nil || !strings.Contains(errOut, "unknown command") {
 		t.Errorf("mistyped command: %v %s", err, errOut)

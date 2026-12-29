@@ -69,7 +69,7 @@ func NewProcesses(dir string) (*Processes, error) {
 		return nil, err
 	}
 	for _, d := range []string{filepath.Dir(dir), dir} { // the parent may stand in a shared /tmp
-		if info, err := os.Lstat(d); err != nil || !info.IsDir() || info.Mode().Perm()&0o022 != 0 || !ours(info) {
+		if info, err := os.Lstat(d); err != nil || !info.IsDir() || !private(info) {
 			return nil, fmt.Errorf("%s must be a directory of this user that nobody else can write to", d)
 		}
 	}
