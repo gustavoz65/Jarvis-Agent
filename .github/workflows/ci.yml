@@ -1,25 +1,17 @@
-# Go agent in jarvis/. Separate from ci.yaml: it shares no code with the Python product, so its path
-# filter keeps both pipelines from running for the other's changes.
-name: Jarvis (Go)
+name: CI
 
 on:
   pull_request:
-    paths: ["jarvis/**", ".github/workflows/jarvis.yml"]
   push:
     branches: [main]
-    paths: ["jarvis/**", ".github/workflows/jarvis.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: jarvis-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-defaults:
-  run:
-    working-directory: jarvis
 
 jobs:
   test:
@@ -43,8 +35,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version-file: jarvis/go.mod
-          cache-dependency-path: jarvis/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - name: Tidy

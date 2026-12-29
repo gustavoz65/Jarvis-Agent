@@ -1,0 +1,17 @@
+# Configuration with secrets
+.env
+.env.*
+!.env.example
+
+# Binaries built at the root
+/api.exe
+/cli
+/gateway
+/jarvis
+/worker
+*.exe
+*.test
+*.out
+
+# Vercel CLI
+.vercel/
