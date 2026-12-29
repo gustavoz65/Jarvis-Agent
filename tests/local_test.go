@@ -206,6 +206,11 @@ func TestOneMachine(t *testing.T) {
 	}
 	if _, err := os.Stat(program); !os.IsNotExist(err) || len(moved) > 0 {
 		t.Errorf("the program stayed: %v %q", err, moved)
+		for _, file := range moved { // why
+			t.Log(os.Remove(file))
+		}
+		running, _ := exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Select-Object CreationDate, ProcessId, ParentProcessId, CommandLine | Format-List").Output()
+		t.Logf("%s", running)
 	}
 	var left []string
 	_ = filepath.WalkDir(home, func(path string, d fs.DirEntry, _ error) error {

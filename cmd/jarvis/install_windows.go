@@ -13,16 +13,9 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// afterwards runs when this program is about to end. It waits for that, and for whoever still looks at
-// the file, such as an antivirus.
-const afterwards = `$ErrorActionPreference = 'SilentlyContinue'
-Wait-Process -Id $env:JARVIS_REMOVE_AFTER -Timeout 60
-foreach ($i in 1..30) {
-  Remove-Item -LiteralPath $env:JARVIS_REMOVE -Force
-  if (-not (Test-Path -LiteralPath $env:JARVIS_REMOVE)) { break }
-  Start-Sleep -Seconds 1
-}
-if (-not (Get-ChildItem -LiteralPath $env:JARVIS_REMOVE_DIR -Force)) { Remove-Item -LiteralPath $env:JARVIS_REMOVE_DIR }`
+// afterwards runs when this program is about to end. It tries for a minute, since the file is in use
+// until then, and an antivirus may look at it for longer.
+const afterwards = `cmd.exe /d /c "for /l %%i in (1,1,60) do @(if exist "%[1]s" (del /f /q "%[1]s" & ping -n 2 127.0.0.1 >nul) else (rmdir "%[2]s" & exit))"`
 
 // removeProgram deletes the installed command. Windows does not delete a program that is running, but
 // lets it move away; another process deletes it when this one has ended.
@@ -36,11 +29,9 @@ func removeProgram(exe string) error {
 		}
 	}
 	dir := filepath.Dir(exe)
-	cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), //nolint:gosec,noctx // of the system; it outlives this program
-		"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", afterwards)
-	cmd.Dir = os.TempDir()
-	cmd.Env = append(os.Environ(), fmt.Sprintf("JARVIS_REMOVE_AFTER=%d", os.Getpid()), "JARVIS_REMOVE="+away, "JARVIS_REMOVE_DIR="+dir)
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+	cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")) //nolint:gosec,noctx // of the system; it outlives this program
+	cmd.Dir = filepath.Dir(away)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW, CmdLine: fmt.Sprintf(afterwards, away, dir)}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
