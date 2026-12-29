@@ -14,6 +14,34 @@ dir=${JARVIS_INSTALL_DIR:-$HOME/.local/bin}
 
 say() { printf '%s\n' "$*"; }
 fail() { say "jarvis: $*" >&2; exit 1; }
+case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in pt*) portuguese=1 ;; *) portuguese='' ;; esac
+tr_() { if [ "$portuguese" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+live=''
+moss='' plain=''
+if [ -t 1 ]; then
+	live=1
+	[ "${NO_COLOR:-}" ] || moss=$(printf '\033[38;2;126;140;84m') plain=$(printf '\033[0m')
+fi
+
+# progress TEXT TOTAL draws a bar that grows with each line it reads, or counts them when TOTAL is 0.
+progress() {
+	started=$(date +%s) n=0
+	while read -r _; do
+		n=$((n + 1))
+		[ "$live" ] || continue
+		spent=$(($(date +%s) - started))
+		if [ "$2" -gt 0 ]; then
+			part=$((n * 100 / $2))
+			[ "$part" -le 100 ] || part=100
+			bar=$(printf '%*s' $((part / 4)) '' | tr ' ' '#')
+			printf '\r  %s  %s[%-25s] %3d%%  %ds%s ' "$1" "$moss" "$bar" "$part" "$spent" "$plain"
+		else
+			printf '\r  %s  %s%d  %ds%s ' "$1" "$moss" "$n" "$spent" "$plain"
+		fi
+	done
+	[ ! "$live" ] || printf '\r\033[K'
+}
+finished() { say "  $1  ${moss}ok${plain}"; }
 has() { command -v "$1" >/dev/null 2>&1; }
 
 case $(uname -s) in
@@ -66,22 +94,40 @@ from_release() {
 	fi
 	mkdir "$work/bin"
 	tar -C "$work/bin" -xzf "$work/$file"
+	finished "$(tr_ 'Downloading Jarvis' 'Baixando o Jarvis')"
 }
 
 from_source() {
 	has go && has git || return 1
-	say "Building from the source; the first time takes a few minutes…"
+	say "  $(tr_ 'No release is available, so this machine will compile it. The first time takes some minutes.' 'Sem uma release pronta, esta máquina vai compilar. A primeira vez leva alguns minutos.')"
 	set -- clone --quiet --depth 1 "https://github.com/$repo.git" "$work/src"
 	if signed_in; then
 		set -- -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"
 	fi
 	GIT_TERMINAL_PROMPT=0 git "$@" || return 1
-	commit=$(git -C "$work/src" rev-parse --short HEAD)
+	finished "$(tr_ 'Downloading the project  ' 'Baixando o projeto     ')"
 	mkdir "$work/bin"
-	(cd "$work/src" && CGO_ENABLED=0 go build -trimpath -o "$work/bin/" \
-		-ldflags "-s -w -X github.com/gustavoz65/jarvis-agent/internal/app.Version=$commit -X main.version=$commit" ./cmd/jarvis ./cmd/gateway)
+	cd "$work/src"
+	export CGO_ENABLED=0
+	commit=$(git rev-parse --short HEAD)
+	# Listing the packages downloads the libraries, and says how many there are to compile.
+	text=$(tr_ 'Downloading the libraries' 'Baixando as bibliotecas')
+	{ go list -deps ./cmd/jarvis ./cmd/gateway 2>&1 >"$work/packages" || touch "$work/failed"; } | tee "$work/log" | progress "$text" 0
+	if [ ! -e "$work/failed" ]; then
+		finished "$text"
+		text=$(tr_ 'Compiling                ' 'Compilando             ')
+		{ go build -v -trimpath -o "$work/bin/" -ldflags "-s -w -X github.com/gustavoz65/jarvis-agent/internal/app.Version=$commit -X main.version=$commit" \
+			./cmd/jarvis ./cmd/gateway 2>&1 || touch "$work/failed"; } | tee "$work/log" | progress "$text" "$(wc -l <"$work/packages")"
+	fi
+	if [ -e "$work/failed" ]; then
+		tail -n 15 "$work/log" >&2
+		return 1
+	fi
+	finished "$text"
 }
 
+say
+say "  ${moss}JARVIS${plain}  $(tr_ installing instalando)"
 if ! from_release; then
 	case $version in latest | source) ;; *) fail "there is no release $version for $os/$arch, or it is not accessible" ;; esac
 	from_source || fail "no release is accessible and the source could not be built.
@@ -93,10 +139,11 @@ mkdir -p "$dir"
 cp "$work/bin/jarvis" "$dir/.jarvis.new"
 chmod 755 "$dir/.jarvis.new"
 mv "$dir/.jarvis.new" "$dir/jarvis"
-say "Installed $("$dir/jarvis" version) in $dir/jarvis"
+say "  $(tr_ Installed Instalado:) $("$dir/jarvis" version) $(tr_ in em) $dir/jarvis"
+say
 
 case ":$PATH:" in
-*":$dir:"*) say "Type: jarvis" ;;
+*":$dir:"*) say "  $(tr_ 'Now type:' 'Agora digite:') ${moss}jarvis${plain}" ;;
 *)
 	case ${SHELL:-} in
 	*/zsh) rc="$HOME/.zshrc" ;;
@@ -105,6 +152,7 @@ case ":$PATH:" in
 	esac
 	line="export PATH=\"$dir:\$PATH\""
 	grep -qsF "$line" "$rc" || printf '\n# jarvis\n%s\n' "$line" >>"$rc"
-	say "Added $dir to the PATH in $rc. Open a new terminal and type: jarvis"
+	say "  $(tr_ "$dir is in the PATH of the next terminals. In this one, run:" "$dir está no PATH dos próximos terminais. Neste, rode:")"
+	say "  ${moss}$line && jarvis${plain}"
 	;;
 esac

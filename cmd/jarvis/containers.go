@@ -157,6 +157,20 @@ func ensureOllama(ctx context.Context) (string, error) {
 	return base + "/v1", eventually(ctx, time.Minute, func() error { return ping(ctx, base+"/api/version") })
 }
 
+// pullModel downloads a model into Ollama, unless it is there.
+func pullModel(ctx context.Context, name string, show bool) error {
+	if _, err := docker(ctx, nil, "exec", modelContainer, "ollama", "show", "--", name); err == nil {
+		return nil
+	}
+	if !show {
+		_, err := docker(ctx, nil, "exec", modelContainer, "ollama", "pull", "--", name)
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "docker", "exec", "--tty", modelContainer, "ollama", "pull", "--", name) //nolint:gosec // a name, never a flag
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
 // published is the address on this machine of a port of a container.
 func published(ctx context.Context, name, port string) (string, error) {
 	out, err := docker(ctx, nil, "port", name, port)

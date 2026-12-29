@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/signal"
 	"os/user"
 	"path/filepath"
@@ -292,12 +291,7 @@ func (w *wizard) localModel(ctx context.Context) error {
 			return err
 		}
 		w.set["JARVIS_LLM_MODEL"] = name
-		pull := exec.CommandContext(ctx, "docker", "exec", modelContainer, "ollama", "pull", "--", name) //nolint:gosec // a name, never a flag
-		if w.interactive() {
-			pull.Args = slices.Insert(pull.Args, 2, "--tty")
-			pull.Stdout, pull.Stderr = os.Stdout, os.Stderr // it draws its own progress
-		}
-		if err = pull.Run(); err == nil {
+		if err = pullModel(ctx, name, w.interactive()); err == nil {
 			err = w.testModel(ctx)
 		}
 		if err == nil {
