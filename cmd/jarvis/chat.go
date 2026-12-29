@@ -236,6 +236,7 @@ func chat(ctx context.Context, env environment, args []string) error {
 		*message = strings.Join(f.Args(), " ")
 	}
 	c := &chatter{env: env, console: newConsole(env), session: *id}
+	defer c.rest() // gives the cursor back, however this ends
 	r, err := reach(ctx, env)
 	if errors.Is(err, errNotConfigured) && c.interactive() {
 		if err := setup(ctx, env, nil); err != nil {

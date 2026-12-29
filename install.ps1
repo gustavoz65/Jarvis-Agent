@@ -125,6 +125,7 @@
     }
 
     try {
+        if ($live) { try { [Console]::CursorVisible = $false } catch { } } # it would jump along the progress
         Write-Host ''
         Write-Host ('  ' + (Moss 'JARVIS') + (Say '  installing' '  instalando'))
         if (-not (Install-Release)) {
@@ -153,6 +154,7 @@
         Write-Host ('  ' + (Say 'Now type: ' 'Agora digite: ') + (Moss 'jarvis'))
         Write-Host ''
     } finally {
+        if ($live) { try { [Console]::CursorVisible = $true } catch { } }
         Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

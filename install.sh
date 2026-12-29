@@ -26,6 +26,7 @@ fi
 # progress TEXT TOTAL draws a bar that grows with each line it reads, or counts them when TOTAL is 0.
 progress() {
 	started=$(date +%s) n=0
+	[ ! "$live" ] || printf '\033[?25l' # the cursor would jump along the bar
 	while read -r _; do
 		n=$((n + 1))
 		[ "$live" ] || continue
@@ -39,7 +40,7 @@ progress() {
 			printf '\r  %s  %s%d  %ds%s ' "$1" "$moss" "$n" "$spent" "$plain"
 		fi
 	done
-	[ ! "$live" ] || printf '\r\033[K'
+	[ ! "$live" ] || printf '\r\033[K\033[?25h'
 }
 finished() { say "  $1  ${moss}ok${plain}"; }
 has() { command -v "$1" >/dev/null 2>&1; }
@@ -56,7 +57,9 @@ aarch64 | arm64) arch=arm64 ;;
 esac
 
 work=$(mktemp -d)
-trap 'rm -rf "${work:?}"' EXIT
+leave() { [ -z "$live" ] || printf '\033[?25h'; rm -rf "${work:?}"; }
+trap leave EXIT # also gives the cursor back
+trap 'exit 130' INT TERM
 signed_in() { has gh && gh auth token >/dev/null 2>&1; }
 
 # fetch NAME downloads a file of the release.

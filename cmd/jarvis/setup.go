@@ -40,6 +40,7 @@ func setup(ctx context.Context, env environment, _ []string) error {
 	ctx, leave := context.WithCancel(ctx)
 	defer leave()
 	w := &wizard{env: env, console: newConsole(env), set: maps.Clone(env.settings.values)}
+	defer w.rest() // gives the cursor back, however this ends
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)
 	defer signal.Stop(interrupts)

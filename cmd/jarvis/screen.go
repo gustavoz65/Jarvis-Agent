@@ -78,7 +78,7 @@ func (s *screen) printf(format string, a ...any) { fmt.Fprintf(s, format, a...) 
 
 func (s *screen) clear() {
 	if s.drawn {
-		_, _ = io.WriteString(s.out, "\r"+ansi.EraseEntireLine)
+		_, _ = io.WriteString(s.out, "\r"+ansi.EraseEntireLine+ansi.ShowCursor)
 		s.drawn = false
 	}
 }
@@ -124,8 +124,8 @@ func (s *screen) spin(stop chan struct{}) {
 		s.mu.Lock()
 		if s.stop == stop {
 			text := accent.Render(frames[i%len(frames)]) + " " + muted.Render(fmt.Sprintf("%s %ds", s.label, int(time.Since(s.since).Seconds())))
-			s.clear()
-			_, _ = io.WriteString(s.out, ansi.Truncate(text, s.size()-1, "…"))
+			// One write over the previous frame, with the cursor hidden: it would be seen jumping back and forth.
+			_, _ = io.WriteString(s.out, ansi.HideCursor+"\r"+ansi.Truncate(text, s.size()-1, "…")+ansi.EraseLineRight)
 			s.drawn = true
 		}
 		s.mu.Unlock()
