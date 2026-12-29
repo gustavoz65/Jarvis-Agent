@@ -103,6 +103,9 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Busca na web | `JARVIS_SEARCH_PROVIDER=searxng`, `brave` ou `tavily`. O `jarvis setup` sobe um SearXNG local, sem chave |
 | Navegador | `JARVIS_BROWSER_ENABLED=true`, a permissão `browser:use` e um Chromium instalado |
 | Logins no navegador | `jarvis vault add` guarda a senha cifrada. O agente preenche com a sua aprovação e nunca a vê |
+| Ver imagens | `JARVIS_VISION_MODELS=ollama:qwen3-vl:4b`, ou outro `provedor:modelo` que veja. Serve também para a foto da página no navegador |
+| Criar imagens | `JARVIS_IMAGE_PROVIDER=nvidia` ou `openai`, com `JARVIS_IMAGE_MODEL` |
+| Gravar áudio | `JARVIS_SPEECH_PROVIDER=system` usa a voz do computador; `openai`, qualquer serviço com essa API |
 | Leitura de páginas, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
 | Dispositivos | `jarvis device add` |
 

@@ -46,7 +46,8 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Redação | Ocultar segredos | `agent/redact.py` | — | `internal/security` | Porte reduzido | Formatos conhecidos mascarados | ✅ |
 | MCP | Ferramentas de terceiros | `tools/mcp/` | — | — | SDK oficial de Go | — | ⏸ |
 | Execução de código | Python com RPC | `tools/code_execution_tool.py` | Sandbox | `internal/tools/code` | Docker ou bubblewrap | Sem rede, sem arquivos do host, com limites; ferramentas pelas mesmas regras | ✅ |
-| Visão, voz, imagem, vídeo | Multimodal | `tools/vision_tools.py`, `speech/` | Provedores | — | — | — | ⏸ |
+| Visão, imagem e fala | Multimodal | `tools/vision_tools.py`, `speech/` | Provedores | `internal/tools/media` | Provedor por configuração; voz do sistema sem serviço | Visão com modelo real e voz real; criação de imagem só contra o formato documentado | ✅ |
+| Vídeo, música, voz ao vivo | Multimodal | `tools/video_generation_tool.py`, `speech/` | Provedores | — | — | — | ⏸ |
 
 ## Memória e autonomia
 
@@ -82,8 +83,8 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 
 ## Ferramenta por ferramenta
 
-As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 34 têm equivalente, 1 tem
-equivalente parcial e 6 não têm.
+As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 38 têm equivalente, 1 tem
+equivalente parcial e 2 não têm.
 
 | Hermes | Jarvis | Situação |
 |---|---|---|
@@ -96,9 +97,9 @@ equivalente parcial e 6 não têm.
 | `delegate_task`, `cronjob_manage` | `agent.delegate`, `schedule.manage` | ✅ |
 | `skill_manage` | `skill.propose` | 🟡 o agente só propõe; quem ativa é o usuário |
 | `browser_exec` | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type`, `browser.script` | ✅ o código livre é JavaScript na página, com aprovação; com `code.run` se junta a Python |
-| `web_search` | — | ⏸ exige provedor de busca |
+| `web_search` | `web.search` | ✅ SearXNG, Brave ou Tavily |
 | `execute_code` | `code.run` | ✅ sempre em sandbox; cada execução começa do zero |
-| `vision_analyze`, `image_generate`, `text_to_speech` | — | ⏸ |
+| `vision_analyze`, `image_generate`, `text_to_speech` | `vision.analyze`, `image.generate`, `speech.synthesize` | ✅ no navegador, `browser.look` |
 | `computer_use` (controlar a tela) | — | ⏸ |
 | `browser_cdp`, `browser_dialog`, `browser_vault` | `browser.cdp`, `browser.dialog`, `browser.login` | ✅ comandos do DevTools de uma lista fechada; o cofre guarda logins e códigos, não cartões nem endereços |
 | `manage_connections` | — | ⏸ |

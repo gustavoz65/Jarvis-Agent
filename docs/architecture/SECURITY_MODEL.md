@@ -92,6 +92,11 @@ escapam são recusados sem a corrida entre verificar e usar. Arquivos que costum
 DNS rebinding. Faixas privadas, loopback, link-local (inclusive metadados de nuvem) e CGNAT são
 negadas. O navegador passa pelo mesmo filtro, por um proxy local.
 
+## Imagens
+
+O filtro que troca dados pessoais por marcadores não enxerga dentro de uma imagem. Por isso `vision.analyze` com um
+arquivo seu, e `browser.look`, pedem aprovação a cada vez quando o modelo que vê é remoto; com Ollama não pedem.
+
 ## Prompt injection
 
 - Resultados marcados `Untrusted` são envolvidos em `<untrusted_tool_result>`.
