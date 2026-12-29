@@ -103,7 +103,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Navegador | `JARVIS_BROWSER_ENABLED=true`, a permissão `browser:use` e um Chromium instalado |
 | Logins no navegador | `jarvis vault add` guarda a senha cifrada. O agente preenche com a sua aprovação e nunca a vê |
 | Web, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
-| Dispositivos | Aparecem quando um gateway anuncia algum |
+| Dispositivos | `jarvis device add` |
 
 Permissões mudam com `jarvis user permit`. A API e o worker executam runs, então precisam da mesma
 configuração e do mesmo workspace. A imagem Docker não traz Chromium: para o navegador, rode os
@@ -117,7 +117,18 @@ As skills do Hermes são lidas sem alteração:
 
 ## Dispositivos
 
-Em uma máquina da rede de casa, que pode ser um Raspberry Pi:
+Com o Jarvis instalado na sua máquina, um comando conecta o que ele vai controlar: este computador (desligar e
+reiniciar), outro da rede (ligar por Wake-on-LAN) ou um aparelho com endereço HTTP, como um ESP32 com relé.
+
+```bash
+jarvis device add
+```
+
+Depois é pedir: `jarvis ligue o pc do escritório`. A máquina controla os aparelhos enquanto o Jarvis estiver
+aberto nela; `jarvis serve` deixa rodando. Lâmpadas e tomadas de fabricantes (Tuya, Zigbee, Home Assistant)
+ainda não têm driver.
+
+Quando o servidor fica fora de casa, um gateway roda em uma máquina da rede, que pode ser um Raspberry Pi:
 
 ```bash
 jarvis gateway add -user ID_DO_USUARIO -name casa     # na instalação do servidor; mostra o token uma vez

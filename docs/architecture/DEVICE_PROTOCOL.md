@@ -9,6 +9,10 @@ como um ESP32.
 faz conexões de saída. O arquivo de configuração dele define o que existe e o que pode ser feito. A API
 conhece apenas nomes de dispositivos e ações: endereços, MACs e linhas de comando nunca saem da casa.
 
+O comando `jarvis` instalado faz o papel do gateway da sua máquina: `jarvis device add` escreve o mesmo arquivo
+(`devices.yaml`, ao lado do `config.env`) e o controla enquanto uma conversa ou o `jarvis serve` estiver aberto.
+Com vários abertos, só um controla; quando ele fecha, outro assume.
+
 ```yaml
 devices:
   - name: desktop            # outro computador da rede: Wake-on-LAN e observação
