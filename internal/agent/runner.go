@@ -8,8 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/conversation"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/conversation"
 )
 
 // Runner executes runs in the background of this process and stops them cleanly.

@@ -18,8 +18,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/security"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
 )
 
 // Origin says who wrote a version.

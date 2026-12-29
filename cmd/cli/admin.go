@@ -9,11 +9,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/devices"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/repository/postgres"
-	"github.com/gustavoz65/hermes-agent/jarvis/migrations"
+	"github.com/gustavoz65/jarvis-agent/internal/devices"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
+	"github.com/gustavoz65/jarvis-agent/migrations"
 )
 
 // withStore runs f on the database named by DATABASE_URL. Administration needs no API and no LLM

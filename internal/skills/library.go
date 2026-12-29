@@ -15,8 +15,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/security"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
 )
 
 // Library holds the skills found in directories chosen by the operator. Files are read when asked,

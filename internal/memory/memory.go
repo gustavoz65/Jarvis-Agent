@@ -21,9 +21,9 @@ import (
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/security"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
 )
 
 // Kind says where a memory is used.

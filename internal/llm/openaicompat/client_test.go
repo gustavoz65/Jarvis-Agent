@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 )
 
 func serve(t *testing.T, h http.HandlerFunc) *Client {

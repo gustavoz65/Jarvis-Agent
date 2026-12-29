@@ -14,8 +14,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
 )
 
 // Action is something a device can do.

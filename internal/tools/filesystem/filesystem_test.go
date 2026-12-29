@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
 type fixture struct {

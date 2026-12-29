@@ -21,7 +21,7 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 )
 
 // Browser owns one Chromium process, started when it is first needed and stopped when idle.

@@ -14,13 +14,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/app"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/conversation"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/memory"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/testllm"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools"
-	httptransport "github.com/gustavoz65/hermes-agent/jarvis/internal/transport/http"
+	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/conversation"
+	"github.com/gustavoz65/jarvis-agent/internal/memory"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/testllm"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
+	httptransport "github.com/gustavoz65/jarvis-agent/internal/transport/http"
 )
 
 type event struct {

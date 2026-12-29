@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/config"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm/nvidia"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm/ollama"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm/openaicompat"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm/privacy"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm/resilient"
+	"github.com/gustavoz65/jarvis-agent/internal/config"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/llm/nvidia"
+	"github.com/gustavoz65/jarvis-agent/internal/llm/ollama"
+	"github.com/gustavoz65/jarvis-agent/internal/llm/openaicompat"
+	"github.com/gustavoz65/jarvis-agent/internal/llm/privacy"
+	"github.com/gustavoz65/jarvis-agent/internal/llm/resilient"
 )
 
 // vendor returns the client options of a provider.

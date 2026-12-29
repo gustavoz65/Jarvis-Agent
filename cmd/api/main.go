@@ -11,10 +11,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/app"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/config"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/observability"
-	httptransport "github.com/gustavoz65/hermes-agent/jarvis/internal/transport/http"
+	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/config"
+	"github.com/gustavoz65/jarvis-agent/internal/observability"
+	httptransport "github.com/gustavoz65/jarvis-agent/internal/transport/http"
 )
 
 func main() {

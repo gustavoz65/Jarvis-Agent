@@ -12,8 +12,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/security"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
 )
 
 // Provider decorates another provider.

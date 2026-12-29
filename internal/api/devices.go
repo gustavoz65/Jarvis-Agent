@@ -7,9 +7,9 @@ import (
 	"github.com/go-kit/kit/endpoint"
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/devices"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/devices"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
 )
 
 // Operations of the device group, for users.

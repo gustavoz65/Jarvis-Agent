@@ -14,8 +14,8 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 )
 
 // Location says where a tool does its work.

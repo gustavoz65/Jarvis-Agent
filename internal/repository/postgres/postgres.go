@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 )
 
 // Store is the PostgreSQL adapter. Each file of this package implements the ports of one domain.

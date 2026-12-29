@@ -8,9 +8,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/scheduler"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tasks"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
+	"github.com/gustavoz65/jarvis-agent/internal/tasks"
 )
 
 const taskCols = `t.id, t.user_id, t.kind, t.title, t.payload, t.status, t.attempts, t.max_attempts, t.available_at, t.schedule_id, t.run_id, t.result, t.error, t.created_at, t.finished_at, t.lease_token`

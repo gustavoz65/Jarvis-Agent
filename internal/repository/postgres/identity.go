@@ -6,9 +6,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 )
 
 const userColumns = `u.id, u.name, u.permissions, u.preferences, u.created_at`

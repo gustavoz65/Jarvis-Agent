@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
 // Tools returns the device tools. Each one is offered only to users with a device that can do it.

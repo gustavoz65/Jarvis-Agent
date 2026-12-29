@@ -7,11 +7,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/scheduler"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/skills"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tasks"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
+	"github.com/gustavoz65/jarvis-agent/internal/skills"
+	"github.com/gustavoz65/jarvis-agent/internal/tasks"
 )
 
 // TaskStore is what task operations need.

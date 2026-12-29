@@ -15,9 +15,9 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/time/rate"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/observability"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/observability"
 )
 
 type callerKey struct{}

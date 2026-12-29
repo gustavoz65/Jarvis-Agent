@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/devices"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/devices"
 )
 
 // Client speaks the gateway protocol.

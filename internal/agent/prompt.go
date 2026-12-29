@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/conversation"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/conversation"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
 )
 
 // PromptSection contributes a part of the system prompt, such as memories or skills. An empty string

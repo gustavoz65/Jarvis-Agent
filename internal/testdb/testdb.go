@@ -14,8 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/repository/postgres"
-	"github.com/gustavoz65/hermes-agent/jarvis/migrations"
+	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
+	"github.com/gustavoz65/jarvis-agent/migrations"
 )
 
 // EnvURL names a server where the tests may create databases.

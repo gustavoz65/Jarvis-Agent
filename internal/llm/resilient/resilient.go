@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 )
 
 // Route is a provider with the model to ask it for.

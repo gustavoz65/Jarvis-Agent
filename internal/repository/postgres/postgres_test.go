@@ -11,10 +11,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/repository/postgres"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/testdb"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
+	"github.com/gustavoz65/jarvis-agent/internal/testdb"
 )
 
 func TestMain(m *testing.M) { testdb.Main(m) }

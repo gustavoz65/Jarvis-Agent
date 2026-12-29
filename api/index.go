@@ -10,9 +10,9 @@ import (
 	"os"
 	"sync"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/app"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/config"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/observability"
+	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/config"
+	"github.com/gustavoz65/jarvis-agent/internal/observability"
 )
 
 // defaults fit a function: below the maxDuration of vercel.json, and few connections per instance.

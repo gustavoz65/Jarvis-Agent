@@ -13,7 +13,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 )
 
 // Spec is a parsed schedule: one time, or a repetition.

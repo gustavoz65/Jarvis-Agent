@@ -3,7 +3,7 @@ package agent
 import (
 	"strings"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
 // segments splits a batch into groups that run one after the other; calls inside a group run in

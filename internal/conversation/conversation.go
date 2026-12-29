@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 )
 
 // SessionKind says who started a session.

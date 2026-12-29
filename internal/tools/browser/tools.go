@@ -11,10 +11,10 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/security"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
 // Tools returns the browser tools.

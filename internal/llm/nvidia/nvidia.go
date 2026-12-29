@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm/openaicompat"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/llm/openaicompat"
 )
 
 // DefaultBaseURL is the hosted endpoint. A self-hosted NIM has the same API.

@@ -13,8 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/memory"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools/session"
+	"github.com/gustavoz65/jarvis-agent/internal/memory"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/session"
 )
 
 const memoryCols = `m.id, m.user_id, m.kind, m.content, m.origin, m.confirmed_at, m.created_at, m.updated_at`

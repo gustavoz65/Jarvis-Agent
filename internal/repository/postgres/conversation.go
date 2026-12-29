@@ -9,9 +9,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/conversation"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/conversation"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 )
 
 const sessionColumns = `s.id, s.user_id, s.kind, s.title, s.system_prompt, s.tools, s.permissions, s.attended, s.depth, s.created_at, s.updated_at`

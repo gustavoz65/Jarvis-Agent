@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/app"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/config"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/testdb"
+	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/config"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/testdb"
 )
 
 func TestMain(m *testing.M) { testdb.Main(m) }

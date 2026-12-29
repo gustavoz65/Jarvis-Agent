@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 )
 
 // Scope limits what a token can do on the API. It does not grant tool permissions, which belong to

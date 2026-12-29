@@ -15,13 +15,13 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/contextwindow"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/conversation"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/identity"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/observability"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/contextwindow"
+	"github.com/gustavoz65/jarvis-agent/internal/conversation"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/observability"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
 // Store is the persistence the engine needs. Writes carry the lease and fail with

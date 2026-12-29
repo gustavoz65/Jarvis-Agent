@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-const module = "github.com/gustavoz65/hermes-agent/jarvis/internal/"
+const module = "github.com/gustavoz65/jarvis-agent/internal/"
 
 // edges are the packages that connect the domain to the outside. Everything else is domain.
 var edges = []string{"api", "app", "repository", "transport", "testdb", "testllm"}

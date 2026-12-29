@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/memory"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/scheduler"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/security"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools/browser"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools/filesystem"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools/session"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools/terminal"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools/web"
+	"github.com/gustavoz65/jarvis-agent/internal/memory"
+	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/browser"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/filesystem"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/session"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/terminal"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/web"
 )
 
 // registerTools fills the registry with what this process is configured to offer.

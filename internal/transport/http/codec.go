@@ -11,9 +11,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/api"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/devices"
+	"github.com/gustavoz65/jarvis-agent/internal/api"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/devices"
 )
 
 // decode builds a Req from the JSON body and from fields tagged `path:"x"`, `query:"x"` or `header:"x"`. Unknown

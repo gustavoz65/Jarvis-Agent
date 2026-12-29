@@ -1,4 +1,4 @@
-module github.com/gustavoz65/hermes-agent/jarvis
+module github.com/gustavoz65/jarvis-agent
 
 go 1.27.5
 

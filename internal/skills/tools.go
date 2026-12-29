@@ -3,8 +3,8 @@ package skills
 import (
 	"context"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
 // Tools returns the skill tools.

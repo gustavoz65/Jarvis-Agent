@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/conversation"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/scheduler"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/skills"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tasks"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/testllm"
+	"github.com/gustavoz65/jarvis-agent/internal/conversation"
+	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
+	"github.com/gustavoz65/jarvis-agent/internal/skills"
+	"github.com/gustavoz65/jarvis-agent/internal/tasks"
+	"github.com/gustavoz65/jarvis-agent/internal/testllm"
 )
 
 func until(t *testing.T, what string, ok func() bool) {

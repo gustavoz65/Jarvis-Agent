@@ -7,7 +7,7 @@ import (
 	"maps"
 	"net/http"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 )
 
 // Embedder is an llm.Embedder over the /embeddings endpoint.

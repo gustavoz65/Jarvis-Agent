@@ -20,10 +20,10 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/security"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
 )
 
-const scope = "github.com/gustavoz65/hermes-agent/jarvis"
+const scope = "github.com/gustavoz65/jarvis-agent"
 
 // Tracer returns the application tracer. Without Setup it is a no-op.
 func Tracer() trace.Tracer { return otel.Tracer(scope) }

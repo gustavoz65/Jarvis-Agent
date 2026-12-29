@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/testdb"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/testllm"
+	"github.com/gustavoz65/jarvis-agent/internal/testdb"
+	"github.com/gustavoz65/jarvis-agent/internal/testllm"
 )
 
 var bin string

@@ -14,7 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/devices"
+	"github.com/gustavoz65/jarvis-agent/internal/devices"
 )
 
 type file struct {

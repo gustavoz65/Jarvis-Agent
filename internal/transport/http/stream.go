@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/api"
+	"github.com/gustavoz65/jarvis-agent/internal/api"
 )
 
 // encodeRun answers a started run: as events when the client asked for a stream, or as JSON.

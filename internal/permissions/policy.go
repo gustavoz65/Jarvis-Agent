@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 )
 
 // Effect is the worst thing a tool can do. It sets the default verdict.

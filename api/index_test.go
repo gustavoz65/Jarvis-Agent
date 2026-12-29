@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/testdb"
+	"github.com/gustavoz65/jarvis-agent/internal/testdb"
 )
 
 func TestMain(m *testing.M) { testdb.Main(m) }

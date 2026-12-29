@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/devices"
+	"github.com/gustavoz65/jarvis-agent/internal/devices"
 )
 
 func failed(state devices.State, format string, args ...any) devices.Report {

@@ -11,8 +11,8 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
 func TestPolicy(t *testing.T) {

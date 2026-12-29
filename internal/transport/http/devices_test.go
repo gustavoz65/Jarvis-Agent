@@ -11,11 +11,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/api"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/app"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/devices"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/gateway"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/testllm"
+	"github.com/gustavoz65/jarvis-agent/internal/api"
+	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/devices"
+	"github.com/gustavoz65/jarvis-agent/internal/gateway"
+	"github.com/gustavoz65/jarvis-agent/internal/testllm"
 )
 
 // fakeDevice stands for hardware. Everything between it and the model is real.

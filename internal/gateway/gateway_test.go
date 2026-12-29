@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/devices"
+	"github.com/gustavoz65/jarvis-agent/internal/devices"
 )
 
 func load(t *testing.T, yaml string) (map[string]Driver, error) {

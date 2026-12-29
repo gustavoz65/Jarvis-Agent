@@ -11,8 +11,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/gateway"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/observability"
+	"github.com/gustavoz65/jarvis-agent/internal/gateway"
+	"github.com/gustavoz65/jarvis-agent/internal/observability"
 )
 
 var version = "dev" // set by the linker

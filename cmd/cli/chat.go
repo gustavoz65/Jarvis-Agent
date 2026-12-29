@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/agent"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/conversation"
-	"github.com/gustavoz65/hermes-agent/jarvis/internal/permissions"
-	httptransport "github.com/gustavoz65/hermes-agent/jarvis/internal/transport/http"
+	"github.com/gustavoz65/jarvis-agent/internal/agent"
+	"github.com/gustavoz65/jarvis-agent/internal/conversation"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	httptransport "github.com/gustavoz65/jarvis-agent/internal/transport/http"
 )
 
 // remote talks to a running API.
