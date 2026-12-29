@@ -101,6 +101,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Scripts Python isolados | `JARVIS_CODE_SANDBOX=docker` (ou `bwrap`), e a permissão `code:run` no usuário |
 | Terminal e processos em segundo plano | Também `JARVIS_TERMINAL_ENABLED=true`, e a permissão `terminal:exec` no usuário |
 | Navegador | `JARVIS_BROWSER_ENABLED=true`, a permissão `browser:use` e um Chromium instalado |
+| Logins no navegador | `jarvis vault add` guarda a senha cifrada. O agente preenche com a sua aprovação e nunca a vê |
 | Web, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
 | Dispositivos | Aparecem quando um gateway anuncia algum |
 

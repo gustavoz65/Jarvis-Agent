@@ -82,8 +82,8 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 
 ## Ferramenta por ferramenta
 
-As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 30 têm equivalente, 2 têm
-equivalente parcial e 9 não têm.
+As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 34 têm equivalente, 1 tem
+equivalente parcial e 6 não têm.
 
 | Hermes | Jarvis | Situação |
 |---|---|---|
@@ -95,12 +95,12 @@ equivalente parcial e 9 não têm.
 | `skills_list`, `skill_view` | `skill.list`, `skill.view` | ✅ |
 | `delegate_task`, `cronjob_manage` | `agent.delegate`, `schedule.manage` | ✅ |
 | `skill_manage` | `skill.propose` | 🟡 o agente só propõe; quem ativa é o usuário |
-| `browser_exec` | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type` | 🟡 ações fixas, sem código livre no navegador |
+| `browser_exec` | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type`, `browser.script` | ✅ o código livre é JavaScript na página, com aprovação; com `code.run` se junta a Python |
 | `web_search` | — | ⏸ exige provedor de busca |
 | `execute_code` | `code.run` | ✅ sempre em sandbox; cada execução começa do zero |
 | `vision_analyze`, `image_generate`, `text_to_speech` | — | ⏸ |
 | `computer_use` (controlar a tela) | — | ⏸ |
-| `browser_cdp`, `browser_dialog`, `browser_vault` | — | ⏸ diálogos são dispensados; o agente não digita senhas |
+| `browser_cdp`, `browser_dialog`, `browser_vault` | `browser.cdp`, `browser.dialog`, `browser.login` | ✅ comandos do DevTools de uma lista fechada; o cofre guarda logins e códigos, não cartões nem endereços |
 | `manage_connections` | — | ⏸ |
 | 14 ferramentas `kanban_*` | 14 ferramentas `board.*` | ✅ um quadro por usuário; quem trabalha nos cartões é um agente em segundo plano, sem perfis nem worktrees |
 

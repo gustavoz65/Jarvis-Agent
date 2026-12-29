@@ -55,6 +55,20 @@ confere o número e a hora de início, para não atingir outro que herdou o núm
 Isso **não é** um sandbox: um comando aprovado roda com o usuário do processo. Em servidor, rode o
 worker em contêiner, sem root e sem montar o que ele não deve ler.
 
+## Cofre de logins
+
+`jarvis vault add` guarda usuário, senha e, se houver, a chave do autenticador. O modelo só vê o nome do login e
+o usuário.
+
+- O segredo é cifrado com AES-256-GCM. A chave (`JARVIS_VAULT_KEY`) fica fora do banco, no cofre de senhas do
+  sistema quando ele existe. A cifra é presa ao usuário, ao nome e ao site: trocar a linha de lugar no banco não
+  a abre.
+- `browser.login` preenche só na origem exata do login, sempre `https`, e pede aprovação. A origem é conferida
+  de novo dentro do script que escreve no campo, e o texto vai para o campo, não para o foco do teclado.
+- Se a página mostrar a senha, ela sai do resultado como `[hidden]`. Isso cobre a senha e as suas formas
+  escapadas. Um script que você aprovou ainda pode transformá-la em outra coisa: leia antes de aprovar.
+- Perder a chave é perder os logins; não há recuperação.
+
 ## Scripts
 
 Desligados por padrão (`JARVIS_CODE_SANDBOX`). O sandbox não tem rede, credenciais nem arquivos da máquina,

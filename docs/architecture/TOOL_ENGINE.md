@@ -64,6 +64,9 @@ resolver nome → validar schema → avaliar risco → política (allow / ask / 
 | `code.run` | `code:run` | internal | Desligada por padrão. Python em sandbox, que chama as outras ferramentas; com `allow_changes`, pede aprovação |
 | `web.fetch` | `net:fetch` | read | Proteção contra SSRF no nível do dial |
 | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type` | `browser:use` | read / write | Desligadas por padrão; exigem Chromium. O pedido de aprovação diz em qual elemento será o clique |
+| `browser.script`, `browser.cdp` | `browser:use` | write | JavaScript na página, e comandos do DevTools de uma lista fechada. Presos ao site que foi aprovado |
+| `browser.dialog` | `browser:use` | internal | Responde a um diálogo da página. Dispensar é livre; aceitar pede aprovação |
+| `browser.login` | `browser:use` | write | Preenche um login do cofre. Só existe com `JARVIS_VAULT_KEY` |
 | `memory.manage`, `memory.search` | `memory:write`, `memory:read` | write / read | Gravações do modelo nascem como não confirmadas |
 | `session.search` | `memory:read` | read | Busca textual em conversas anteriores do próprio usuário |
 | `skill.list`, `skill.view`, `skill.propose` | `skills:read`, `skills:propose` | read / write | Proposta nunca ativa a skill |
