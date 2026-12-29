@@ -131,13 +131,13 @@ type startedTool struct {
 // follower draws a stream. run and last let the caller reconnect where it stopped.
 type follower struct {
 	*screen
-	run     string
-	last    string
-	printed bool // fragments of the current message were shown
-	state   runEvent
-	answer  *markdown
-	calls   map[string]startedTool
-	used    int // tools
+	run    string
+	last   string
+	shown  string // of the current message, from its fragments
+	state  runEvent
+	answer *markdown
+	calls  map[string]startedTool
+	used   int // tools
 }
 
 func (f *follower) read(body io.Reader) error {
@@ -152,17 +152,25 @@ func (f *follower) read(body io.Reader) error {
 		switch e.Type {
 		case agent.TextDelta:
 			f.write(d.Text)
-			f.printed = true
+			f.shown += d.Text
 		case agent.ReasoningDelta:
 			f.think()
-		case "message": // whole: the run may be executing in a process that does not stream to this one
-			if !f.printed && d.Content != "" {
+		case "message": // whole: fragments are missing after a reconnection, or when the run is in another process
+			if rest, ok := strings.CutPrefix(d.Content, f.shown); ok && rest != "" {
+				f.write(rest)
+				f.shown = d.Content
+			} else if !ok && strings.TrimSpace(d.Content) != strings.TrimSpace(f.shown) {
+				f.endMessage()
+				f.printf("%s\n", tr("[the whole answer]", "[a resposta inteira]"))
 				f.write(d.Content)
+				f.shown = d.Content
 			}
 			f.endMessage()
 		case agent.StreamReset:
-			f.endMessage()
-			f.printf("%s\n", tr("[answer restarted]", "[resposta reiniciada]"))
+			if f.shown != "" {
+				f.endMessage()
+				f.printf("%s\n", tr("[answer restarted]", "[resposta reiniciada]"))
+			}
 		case "tool_started":
 			f.calls[d.Call] = startedTool{d.Arguments, time.Now()}
 			if !f.rich {
@@ -210,10 +218,10 @@ func (f *follower) endMessage() {
 	if f.answer != nil {
 		f.answer.end()
 		f.answer = nil
-	} else if f.printed {
+	} else if f.shown != "" {
 		f.printf("\n")
 	}
-	f.printed = false
+	f.shown = ""
 }
 
 func chatCommands() [][2]string {

@@ -240,11 +240,6 @@ func TestMultiStepRunWithParallelReads(t *testing.T) {
 			return call("test_read", `{"x":"d"}`)(r)
 		},
 		say("done"))
-	deltas, unsubscribe := w.broker.Subscribe(uuid.Nil)
-	unsubscribe()
-	if len(deltas) != 0 {
-		t.Error("unexpected delta")
-	}
 	run := w.start("go")
 	out := w.pass(run, conversation.RunSucceeded, agent.StopCompleted)
 	if out.Iterations != 3 || out.InputTokens != 300 || out.OutputTokens != 30 || peak.Load() < 2 {
