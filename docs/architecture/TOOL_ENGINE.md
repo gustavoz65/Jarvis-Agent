@@ -31,6 +31,7 @@ principal. Interfaces opcionais acrescentam capacidade sem engordar a principal:
 | `Location` | `local`, `remote` ou `device` |
 | `Idempotent` | Pode ser repetida após uma queda |
 | `Untrusted` | O resultado traz conteúdo de terceiros e será delimitado |
+| `OnRequest` | Só entra na sessão que a pede pelo ID; economiza contexto nas outras |
 | `Timeout`, `MaxResultBytes` | Limites de execução e de contexto |
 
 ## Pipeline do Executor
@@ -70,7 +71,28 @@ resolver nome → validar schema → avaliar risco → política (allow / ask / 
 | `agent.delegate` | `agent:delegate` | write | Subagentes |
 | `schedule.manage` | `schedule:write` | write | Pede aprovação para criar |
 | `computer.status`, `computer.power_on`, `computer.restart`, `computer.shutdown`, `device.list`, `device.status`, `device.turn_on`, `device.turn_off` | `device:read`, `device:control` | read / write / destructive | Só aparecem se houver dispositivo com a capacidade |
+| `board.show`, `board.list` | `board:read` | read | O quadro do usuário |
+| `board.create`, `board.complete`, `board.block`, `board.unblock`, `board.request_review`, `board.request_changes`, `board.heartbeat`, `board.comment`, `board.link`, `board.attach` | `board:write` | internal | Só mexem no quadro. O trabalho do cartão passa pelas permissões de sempre |
+| `board.attach_url` | `board:write`, `net:fetch` | internal | Mesma proteção contra SSRF de `web.fetch` |
+| `board.attachments` | `board:read` | read / write | Salvar um anexo na pasta de trabalho pede aprovação, como `fs.write` |
 | `tool_output.read` | — | read | Continuação de resultado grande |
+
+## O quadro
+
+Um cartão do agente é feito em segundo plano por um worker: uma sessão nova, que só conhece o que está no
+cartão, nos comentários e no que os cartões anteriores entregaram.
+
+- Um cartão espera em `todo` até todos os que ele depende terminarem. Ciclos são recusados.
+- Só a sessão que trabalha em um cartão dá o veredito dele: concluir, pedir revisão ou travar. Se ela sai
+  sem veredito, o cartão vai para revisão do usuário, nunca para feito.
+- A revisão pode ser do usuário ou de outro worker, que recebe instrução para não confiar no resumo.
+- O worker tem no máximo as permissões de quem criou o cartão, e nunca mais do que o usuário tem agora. O que
+  exige aprovação é negado, porque ninguém está presente.
+- Tirar o cartão do worker cancela a tarefa e o run.
+- Limites: `JARVIS_BOARD_WORKERS` cartões ao mesmo tempo (padrão 2), 3 falhas seguidas, 3 travamentos sem o
+  usuário, 10 rodadas de revisão, 20 cartões criados por worker em até 3 níveis, 500 cartões abertos.
+
+`board.heartbeat` e `board.request_review` só aparecem para quem trabalha em um cartão.
 
 ## Como adicionar uma ferramenta
 

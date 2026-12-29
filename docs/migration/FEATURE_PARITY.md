@@ -61,6 +61,7 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Curador e hub | Manutenção e distribuição | `agent/curator.py`, `tools/skills_hub*.py` | Skills | — | — | — | ⏸ |
 | Subagentes | Delegar | `agent/subagents/` | Loop | `internal/subagents` | Sessão filha + `errgroup` | Permissão ≤ pai; cancelamento propaga | ✅ |
 | Agendamentos | Rodar no tempo | `cron/` | Loop | `internal/scheduler` | Avança antes de disparar | Um disparo por slot com vários workers | ✅ |
+| Quadro kanban | Dividir trabalho longo, com dependências e revisão | `tools/kanban_tools.py`, `hermes_cli/kanban_db*.py` | Banco, fila | `internal/board` | Trava por usuário, worker por cartão | Cartão com duas rodadas de revisão, worker que falha, cancelamento no meio | ✅ |
 | Fila de trabalho | Tarefas duráveis | `hermes_cli/kanban_db*.py` | Banco | `internal/tasks` | `SKIP LOCKED` + lease | Worker morto: tarefa recuperada | ✅ |
 | Parada de emergência | Pausar trabalho novo | `agent/estop.py` | — | `internal/tasks` | Chave no banco | Worker não pega tarefa nova | ✅ |
 
@@ -81,8 +82,8 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 
 ## Ferramenta por ferramenta
 
-As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 15 têm equivalente, 2 têm
-equivalente parcial e 24 não têm, das quais 14 são do quadro kanban.
+As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 29 têm equivalente, 2 têm
+equivalente parcial e 10 não têm.
 
 | Hermes | Jarvis | Situação |
 |---|---|---|
@@ -101,7 +102,7 @@ equivalente parcial e 24 não têm, das quais 14 são do quadro kanban.
 | `computer_use` (controlar a tela) | — | ⏸ |
 | `browser_cdp`, `browser_dialog`, `browser_vault` | — | ⏸ diálogos são dispensados; o agente não digita senhas |
 | `manage_connections` | — | ⏸ |
-| 14 ferramentas `kanban_*` | — | ⏸ há fila de tarefas durável, sem o quadro |
+| 14 ferramentas `kanban_*` | 14 ferramentas `board.*` | ✅ um quadro por usuário; quem trabalha nos cartões é um agente em segundo plano, sem perfis nem worktrees |
 
 Só no Jarvis: `fs.list`, `tool_output.read` e as de dispositivos (`computer.*`, `device.*`). As ferramentas que
 os clientes e plugins do Hermes acrescentam (desktop, plataformas de chat, vídeo, MCP) não estão na conta.

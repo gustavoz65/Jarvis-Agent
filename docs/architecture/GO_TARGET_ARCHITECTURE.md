@@ -56,6 +56,7 @@ exercita juntos.
 | `internal/memory`, `internal/skills` | Memória com procedência; skills versionadas |
 | `internal/subagents` | Delegação com atenuação |
 | `internal/tasks`, `internal/scheduler` | Fila com lease; agendamentos |
+| `internal/board` | Quadro kanban: cartões, dependências, revisão e o worker que os faz |
 | `internal/devices` | Registro de dispositivos, fila de comandos e ferramentas de dispositivo |
 | `internal/gateway` | O processo da casa: cliente da API, drivers, Wake-on-LAN |
 | `internal/api`, `internal/transport/http` | Serviço, endpoints Go kit, HTTP e SSE |
