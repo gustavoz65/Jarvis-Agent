@@ -39,6 +39,8 @@ type Browser struct {
 	log    *slog.Logger
 	logins Logins
 
+	Eyes Eyes // set before Tools; nil leaves out browser.look
+
 	mu    sync.Mutex
 	proc  *process
 	tabs  map[uuid.UUID]*tab // by session

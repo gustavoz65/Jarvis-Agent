@@ -35,8 +35,12 @@ func remote(name string) bool { return name != "ollama" }
 // newProvider chains the routes: the primary first, then the fallbacks. Each remote route removes
 // credentials, and personal data when configured, before anything leaves.
 func newProvider(c config.LLM, log *slog.Logger) (llm.Provider, error) {
+	return chain(c, append([]config.Route{c.Primary}, c.Fallbacks...), log)
+}
+
+func chain(c config.LLM, list []config.Route, log *slog.Logger) (llm.Provider, error) {
 	var routes []resilient.Route
-	for _, r := range append([]config.Route{c.Primary}, c.Fallbacks...) {
+	for _, r := range list {
 		o, err := vendor(c, r.Provider, r.Model)
 		if err != nil {
 			return nil, err

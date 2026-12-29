@@ -10,6 +10,7 @@ const (
 	FSWrite       = "fs:write"
 	TerminalExec  = "terminal:exec"
 	CodeRun       = "code:run"
+	MediaUse      = "media:use" // look at pictures, make pictures and speech
 	NetFetch      = "net:fetch"
 	BrowserUse    = "browser:use"
 	MemoryRead    = "memory:read"
@@ -26,7 +27,7 @@ const (
 
 // All lists every known permission.
 func All() []string {
-	return []string{FSRead, FSWrite, TerminalExec, CodeRun, NetFetch, BrowserUse, MemoryRead, MemoryWrite,
+	return []string{FSRead, FSWrite, TerminalExec, CodeRun, NetFetch, BrowserUse, MediaUse, MemoryRead, MemoryWrite,
 		SkillsRead, SkillsPropose, AgentDelegate, ScheduleWrite, BoardRead, BoardWrite, DeviceRead, DeviceControl}
 }
 

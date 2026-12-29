@@ -64,7 +64,7 @@ func clean(p string) (string, error) {
 	return p, nil
 }
 
-func scope(p string) string {
+func Scope(p string) string {
 	c, err := clean(p)
 	if err != nil || c == "." {
 		return "fs"
@@ -196,7 +196,7 @@ func (*read) Scope(c tools.Call) tools.Scope { return tools.Scope{Reads: []strin
 func scopeOf(c tools.Call) string {
 	var a pathArgs
 	_ = c.Bind(&a) // validated before
-	return scope(a.Path)
+	return Scope(a.Path)
 }
 
 func (t *read) Execute(_ context.Context, c tools.Call) (tools.Result, error) {

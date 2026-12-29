@@ -13,6 +13,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/tools/browser"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/code"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/filesystem"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/media"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/session"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/terminal"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/web"
@@ -35,6 +36,13 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 		}
 		list = append(list, search)
 	}
+	vision, err := a.newVision(fetch)
+	if err != nil {
+		return fmt.Errorf("JARVIS_VISION_MODELS: %w", err)
+	}
+	if vision != nil {
+		list = append(list, vision)
+	}
 	outside := board.Outside{Sessions: a.Store, Web: fetch}
 	if a.Config.Tools.BrowserEnabled {
 		var logins browser.Logins
@@ -42,6 +50,9 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 			logins = a.Vault
 		}
 		b := browser.New(a.Config.Tools.ChromePath, security.PublicDialer(10*time.Second).DialContext, logins, a.Log)
+		if vision != nil {
+			b.Eyes = vision
+		}
 		a.onClose(b.Close)
 		list = append(list, b.Tools()...)
 	}
@@ -53,6 +64,23 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 		a.onClose(func() { _ = ws.Close() })
 		list = append(list, ws.Tools()...)
 		outside.Files = ws
+		if vision != nil {
+			vision.Files = ws
+		}
+		painter, err := newPainter(a.Config, fetch)
+		if err != nil {
+			return err
+		}
+		if painter != nil {
+			list = append(list, &media.Generate{Painter: painter, Files: ws})
+		}
+		voice, err := newVoice(a.Config)
+		if err != nil {
+			return err
+		}
+		if voice != nil {
+			list = append(list, &media.Synthesize{Voice: voice, Files: ws})
+		}
 		if a.Config.Tools.TerminalEnabled {
 			processes, err := terminal.NewProcesses(filepath.Join(a.Config.Tools.StateDir, "processes"))
 			if err != nil {

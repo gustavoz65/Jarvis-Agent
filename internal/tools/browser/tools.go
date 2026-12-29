@@ -25,6 +25,9 @@ func (b *Browser) Tools() []tools.Tool {
 	if b.logins != nil {
 		list = append(list, &login{b})
 	}
+	if b.Eyes != nil {
+		list = append(list, &sight{b})
+	}
 	return list
 }
 

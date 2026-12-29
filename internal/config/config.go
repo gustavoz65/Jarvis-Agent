@@ -109,12 +109,28 @@ type Tools struct {
 	CodeSandbox     string // empty leaves out the tool that runs scripts
 	CodeImage       string // of the docker sandbox
 	Search          Search
+	Media           Media
 	BrowserEnabled  bool
 	ChromePath      string
 	VaultKey        Secret // empty keeps the vault closed
 	SkillDirs       []string
 	StateDir        string // files that belong to this host, such as the output of background processes
 	BoardWorkers    int    // cards of a user in progress at once; zero leaves every card to the user
+}
+
+// Media configures pictures and speech. What has no provider is left out.
+type Media struct {
+	Vision        []Route // the first model that sees, and the ones to try when it fails
+	Image, Speech MediaService
+	Voice         string // empty uses the default of the provider
+}
+
+// MediaService is who makes pictures or speech. An empty address or key uses that of the provider.
+type MediaService struct {
+	Provider string
+	Model    string
+	URL      string
+	Key      Secret
 }
 
 // Search says who finds pages on the web. An empty provider leaves the tool out.
@@ -192,12 +208,20 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			CodeSandbox:     r.str("JARVIS_CODE_SANDBOX", ""),
 			CodeImage:       r.str("JARVIS_CODE_IMAGE", "python:3.13-slim"),
 			Search:          Search{r.str("JARVIS_SEARCH_PROVIDER", ""), r.str("JARVIS_SEARCH_URL", ""), Secret(r.str("JARVIS_SEARCH_API_KEY", ""))},
-			BrowserEnabled:  r.boolean("JARVIS_BROWSER_ENABLED", false),
-			ChromePath:      r.str("JARVIS_CHROME_PATH", ""),
-			VaultKey:        Secret(r.str("JARVIS_VAULT_KEY", "")),
-			SkillDirs:       r.list("JARVIS_SKILL_DIRS"),
-			StateDir:        r.str("JARVIS_STATE_DIR", filepath.Join(os.TempDir(), fmt.Sprintf("jarvis-%d", os.Getuid()))),
-			BoardWorkers:    r.intRange("JARVIS_BOARD_WORKERS", 2, 0, 32),
+			Media: Media{
+				Vision: r.routes("JARVIS_VISION_MODELS"),
+				Image: MediaService{r.oneOf("JARVIS_IMAGE_PROVIDER", "", "", "nvidia", "openai"), r.str("JARVIS_IMAGE_MODEL", ""),
+					r.url("JARVIS_IMAGE_BASE_URL", ""), Secret(r.str("JARVIS_IMAGE_API_KEY", ""))},
+				Speech: MediaService{r.oneOf("JARVIS_SPEECH_PROVIDER", "", "", "system", "openai"), r.str("JARVIS_SPEECH_MODEL", ""),
+					r.url("JARVIS_SPEECH_BASE_URL", ""), Secret(r.str("JARVIS_SPEECH_API_KEY", ""))},
+				Voice: r.str("JARVIS_SPEECH_VOICE", ""),
+			},
+			BrowserEnabled: r.boolean("JARVIS_BROWSER_ENABLED", false),
+			ChromePath:     r.str("JARVIS_CHROME_PATH", ""),
+			VaultKey:       Secret(r.str("JARVIS_VAULT_KEY", "")),
+			SkillDirs:      r.list("JARVIS_SKILL_DIRS"),
+			StateDir:       r.str("JARVIS_STATE_DIR", filepath.Join(os.TempDir(), fmt.Sprintf("jarvis-%d", os.Getuid()))),
+			BoardWorkers:   r.intRange("JARVIS_BOARD_WORKERS", 2, 0, 32),
 		},
 		Worker: Worker{
 			Embedded:    r.boolean("JARVIS_EMBEDDED_WORKER", false),
