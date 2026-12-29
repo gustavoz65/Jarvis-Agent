@@ -37,6 +37,7 @@ type Options struct {
 	APIKey  string
 	Model   string // default model
 	Dialect Dialect
+	Header  map[string]string // beyond the usual ones
 	// Idle bounds the silence between two chunks of a stream, and the wait for the first one.
 	Idle time.Duration
 	// Total bounds a whole request.
@@ -263,6 +264,9 @@ func (c *Client) do(ctx context.Context, method, address string, body any, accep
 	if c.o.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.o.APIKey)
 	}
+	for name, v := range c.o.Header {
+		req.Header.Set(name, v)
+	}
 	return c.o.HTTP.Do(req)
 }
 
@@ -298,9 +302,10 @@ func (c *Client) classifyStatus(resp *http.Response) error {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	message := strings.TrimSpace(string(raw)) // NVIDIA answers 401 with plain text
 	var body struct {
-		Error  wireError `json:"error"`
-		Detail any       `json:"detail"`
-		Title  string    `json:"title"`
+		Error   wireError `json:"error"`
+		Detail  any       `json:"detail"`
+		Title   string    `json:"title"`
+		Message string    `json:"message"`
 	}
 	if json.Unmarshal(raw, &body) == nil {
 		switch {
@@ -310,6 +315,8 @@ func (c *Client) classifyStatus(resp *http.Response) error {
 			message = fmt.Sprint(body.Detail)
 		case body.Title != "":
 			message = body.Title
+		case body.Message != "":
+			message = body.Message
 		}
 	}
 	return c.classifyBody(resp.StatusCode, message, retryAfter(resp.Header, time.Now()))

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/gustavoz65/jarvis-agent/internal/llm/openaicompat"
 )
@@ -33,7 +34,7 @@ func (p *Painter) Paint(ctx context.Context, prompt, shape string) ([]byte, erro
 			Finish string `json:"finishReason"`
 		} `json:"artifacts"`
 	}
-	if err := p.c.Request(ctx, "/"+p.model, map[string]any{"prompt": prompt, "width": size[0], "height": size[1]}, &out); err != nil {
+	if err := p.c.Request(ctx, http.MethodPost, "/"+p.model, map[string]any{"prompt": prompt, "width": size[0], "height": size[1]}, &out); err != nil {
 		return nil, err
 	}
 	if len(out.Artifacts) == 0 {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -9,15 +10,19 @@ import (
 	"unicode"
 
 	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/config"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/media"
 )
 
 // speakSetting says that the answers are also spoken.
 const speakSetting = "JARVIS_SPEAK"
 
-// aloud speaks the answers while the conversation goes on. The audio is heard and thrown away.
+// aloud speaks the answers while the conversation goes on. The audio is heard and thrown away, unless
+// JARVIS_SPEECH_KEEP_MB says to keep it.
 type aloud struct {
 	voice media.Voice
+	kept  bool // the audio is stored
 	play  func(ctx context.Context, audio []byte) error
 
 	texts  chan string // nil while nothing is being said
@@ -30,17 +35,36 @@ type aloud struct {
 func newAloud(env environment) (*aloud, error) {
 	name, _ := env.lookup("JARVIS_SPEECH_VOICE")
 	a := &aloud{voice: media.System{Name: name}, play: media.Play}
-	if provider, _ := env.lookup("JARVIS_SPEECH_PROVIDER"); provider == "openai" {
-		cfg, err := localConfig(env)
-		if err == nil {
-			a.voice, err = app.NewVoice(cfg)
-		}
-		if err != nil {
-			return nil, err
-		}
+	if provider, _ := env.lookup("JARVIS_SPEECH_PROVIDER"); provider == "" || provider == "system" {
+		return a, nil
+	}
+	cfg, err := voiceConfig(env)
+	if err != nil {
+		return nil, err
+	}
+	if a.voice, err = app.NewVoice(cfg); err != nil {
+		return nil, err
+	}
+	if m := cfg.Tools.Media; m.KeepSpeech > 0 {
+		a.kept = true
+		a.voice = media.Kept{Voice: a.voice, Of: strings.Join([]string{m.Speech.Provider, m.Speech.URL, m.Speech.Model, m.Voice}, "\n"), Dir: said(cfg), Limit: m.KeepSpeech}
 	}
 	return a, nil
 }
+
+// voiceConfig is the configuration for the voice alone. The database may be on the server, far from here.
+func voiceConfig(env environment) (config.Config, error) {
+	return localConfig(environment{lookup: func(name string) (string, bool) {
+		v, ok := env.lookup(name)
+		if name == "DATABASE_URL" && v == "" {
+			return "elsewhere", true
+		}
+		return v, ok
+	}})
+}
+
+// said is the folder with the audio of what was already said.
+func said(c config.Config) string { return filepath.Join(c.Tools.StateDir, "said") }
 
 // say queues a message. While one part is heard the next is prepared, so there is no pause between.
 func (a *aloud) say(ctx context.Context, message string) {
@@ -79,6 +103,9 @@ func (a *aloud) say(ctx context.Context, message string) {
 		})
 	}
 	for _, part := range parts(spoken(message)) {
+		if security.HasSecret(part) {
+			continue // for neither the room nor the service of the voice
+		}
 		select {
 		case a.texts <- part:
 		default: // nobody listens to a thousand sentences

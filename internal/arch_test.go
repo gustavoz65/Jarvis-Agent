@@ -19,7 +19,7 @@ const module = "github.com/gustavoz65/jarvis-agent/internal/"
 // edges are the packages that connect the domain to the outside. Everything else is domain.
 var edges = []string{"api", "app", "repository", "transport", "testdb", "testllm"}
 
-var vendors = []string{"llm/nvidia", "llm/ollama", "llm/openaicompat"}
+var vendors = []string{"llm/fish", "llm/nvidia", "llm/ollama", "llm/openaicompat"}
 
 // rule forbids an import to every package but some.
 type rule struct {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"image"
@@ -10,9 +11,11 @@ import (
 	"image/png"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gustavoz65/jarvis-agent/internal/config"
+	"github.com/gustavoz65/jarvis-agent/internal/llm/fish"
 	"github.com/gustavoz65/jarvis-agent/internal/llm/nvidia"
 	"github.com/gustavoz65/jarvis-agent/internal/llm/openaicompat"
 	"github.com/gustavoz65/jarvis-agent/internal/security"
@@ -81,6 +84,8 @@ func NewVoice(c config.Config) (media.Voice, error) {
 		return nil, nil
 	case "system":
 		return media.System{Name: c.Tools.Media.Voice}, nil
+	case "fish":
+		return newFish(c), nil
 	}
 	o, err := service(c.LLM, m)
 	if err == nil && (m.Model == "" || o.BaseURL == "") {
@@ -90,6 +95,32 @@ func NewVoice(c config.Config) (media.Voice, error) {
 		return nil, err
 	}
 	return openaicompat.NewSpeaker(o, c.Tools.Media.Voice), nil
+}
+
+func newFish(c config.Config) *fish.Speaker {
+	m := c.Tools.Media.Speech
+	return fish.NewSpeaker(openaicompat.Options{
+		BaseURL: cmp.Or(m.URL, fish.DefaultURL), Model: cmp.Or(m.Model, fish.DefaultModel), APIKey: m.Key.Reveal(),
+		Dialect: openaicompat.Dialect{Name: "fish"}, Idle: mediaTimeout, Total: mediaTimeout,
+	}, c.Tools.Media.Voice)
+}
+
+// AboutVoice tells what the service says of the configured voice, or nothing when it has no library.
+func AboutVoice(ctx context.Context, c config.Config) (string, error) {
+	if c.Tools.Media.Speech.Provider != "fish" {
+		return "", nil
+	}
+	v, err := newFish(c).About(ctx)
+	if err != nil {
+		return "", err
+	}
+	about := v.Title + ", @" + v.Author.Nickname
+	for _, more := range []string{strings.Join(v.Languages, " "), strings.Join(v.Tags, " "), v.Description} {
+		if more = strings.TrimSpace(more); more != "" {
+			about += " · " + more
+		}
+	}
+	return about, nil
 }
 
 // CheckVision shows a red picture to the model that sees and returns what it says.

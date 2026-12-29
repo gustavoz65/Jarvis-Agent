@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -22,7 +23,7 @@ func (w *wizard) media(ctx context.Context) error {
 		return err
 	}
 	if !yes {
-		for _, name := range []string{"JARVIS_VISION_MODELS", "JARVIS_IMAGE_PROVIDER", "JARVIS_IMAGE_MODEL", "JARVIS_SPEECH_PROVIDER", "JARVIS_SPEECH_VOICE", speakSetting} {
+		for _, name := range []string{"JARVIS_VISION_MODELS", "JARVIS_IMAGE_PROVIDER", "JARVIS_IMAGE_MODEL", "JARVIS_SPEECH_PROVIDER", "JARVIS_SPEECH_VOICE", "JARVIS_SPEECH_API_KEY", keepSetting, speakSetting} {
 			delete(w.set, name)
 		}
 		return nil
@@ -40,13 +41,127 @@ func (w *wizard) media(ctx context.Context) error {
 	return w.speech(ctx)
 }
 
-// speech picks one of the voices of this machine.
+// speech picks who speaks the answers.
 func (w *wizard) speech(ctx context.Context) error {
-	yes, err := w.yes(ctx, tr("May it speak the answers aloud, with a voice of this computer? The audio is not stored.", "Ele pode falar as respostas em voz alta, com uma voz deste computador? O áudio não fica salvo."), true)
-	if delete(w.set, speakSetting); err != nil || !yes {
-		delete(w.set, "JARVIS_SPEECH_PROVIDER")
+	yes, err := w.yes(ctx, tr("May it speak the answers aloud?", "Ele pode falar as respostas em voz alta?"), true)
+	before := w.set["JARVIS_SPEECH_PROVIDER"]
+	delete(w.set, speakSetting)
+	delete(w.set, "JARVIS_SPEECH_PROVIDER")
+	if err != nil || !yes {
 		return err
 	}
+	w.options([]string{
+		tr("A voice of this computer: free, and nothing leaves it. The audio is not stored.", "Uma voz deste computador: de graça, e nada sai dele. O áudio não fica salvo."),
+		tr("A voice of Fish Audio: more natural. It needs a key, and the text of the answers goes to their service.", "Uma voz da Fish Audio: mais natural. Precisa de uma chave, e o texto das respostas vai para o serviço deles."),
+	})
+	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), map[bool]string{true: "2", false: "1"}[before == "fish"], "1", "2")
+	if err != nil {
+		return err
+	}
+	voice := ""
+	if before == "" || (before == "fish") == (choice == "2") {
+		voice = w.set["JARVIS_SPEECH_VOICE"]
+	}
+	delete(w.set, "JARVIS_SPEECH_VOICE")
+	delete(w.set, keepSetting)
+	if choice == "2" {
+		if before != "fish" { // those of another service
+			for _, name := range []string{"JARVIS_SPEECH_MODEL", "JARVIS_SPEECH_BASE_URL", "JARVIS_SPEECH_API_KEY"} {
+				delete(w.set, name)
+			}
+		}
+		return w.fishVoice(ctx, voice)
+	}
+	return w.systemVoice(ctx, voice)
+}
+
+const keepSetting = "JARVIS_SPEECH_KEEP_MB"
+
+var fishID = regexp.MustCompile(`\b[0-9a-f]{32}\b`)
+
+// fishVoice uses a voice of the library of Fish Audio.
+func (w *wizard) fishVoice(ctx context.Context, voice string) error {
+	w.say("%s", tr("Create a key at https://fish.audio/app/api-keys and choose a voice at https://fish.audio/discovery.", "Crie uma chave em https://fish.audio/app/api-keys e escolha uma voz em https://fish.audio/discovery."))
+	if err := w.credential(ctx, "JARVIS_SPEECH_API_KEY", tr("Key of Fish Audio:", "Chave da Fish Audio:")); err != nil {
+		return err
+	}
+	for {
+		pasted, err := w.text(ctx, tr("Id of the voice, or the address of its page:", "Código da voz, ou o endereço da página dela:"), voice)
+		if err != nil {
+			return err
+		}
+		good := false
+		if voice = fishID.FindString(pasted); voice == "" {
+			w.say("%s", tr("An id has 32 letters and digits.", "O código tem 32 letras e números."))
+		} else if good, err = w.tryFish(ctx, voice); err != nil {
+			return err
+		}
+		if good {
+			break
+		}
+		if again, err := w.yes(ctx, tr("Try another voice?", "Tentar outra voz?"), true); err != nil || !again {
+			return err
+		}
+	}
+	keep, err := w.yes(ctx, tr("Keep the audio on this computer, so that a repeated sentence is not made again? At most 200 MB: then the oldest go. /forget erases them.", "Guardar os áudios neste computador, para não gerar de novo uma frase repetida? No máximo 200 MB: depois, os mais antigos saem. /esquecer apaga tudo."), true)
+	if err != nil {
+		return err
+	}
+	if keep {
+		w.set[keepSetting] = "200"
+	}
+	w.set["JARVIS_SPEECH_PROVIDER"], w.set["JARVIS_SPEECH_VOICE"], w.set[speakSetting] = "fish", voice, "true"
+	return nil
+}
+
+// tryFish says whose voice it is, and lets the user hear it.
+func (w *wizard) tryFish(ctx context.Context, id string) (bool, error) {
+	cfg, err := voiceConfig(environment{lookup: func(name string) (string, bool) {
+		if v, ok := map[string]string{"JARVIS_SPEECH_PROVIDER": "fish", "JARVIS_SPEECH_VOICE": id}[name]; ok {
+			return v, true
+		}
+		return w.lookup(name)
+	}})
+	about := ""
+	if err == nil {
+		about, err = app.AboutVoice(ctx, cfg)
+	}
+	if err != nil {
+		w.failed(err)
+		return false, nil
+	}
+	w.say("  %.500s", printable(strings.Join(strings.Fields(about), " ")))
+	w.say("%s", tr("Anybody can publish a voice there, also a copy of somebody else's. Only use one that is original, or that its owner allows.", "Qualquer um pode publicar uma voz lá, até a cópia da voz de outra pessoa. Só use uma que seja original, ou que o dono permita."))
+	if allowed, err := w.yes(ctx, tr("Is this one?", "É o caso desta?"), false); err != nil || !allowed {
+		return false, err
+	}
+	voice, err := app.NewVoice(cfg)
+	if err != nil {
+		return false, err
+	}
+	good, err := w.hear(ctx, voice)
+	if err != nil && ctx.Err() == nil {
+		w.failed(err)
+		return false, nil
+	}
+	return good, err
+}
+
+// hear says a sentence and asks if it was good.
+func (w *wizard) hear(ctx context.Context, voice media.Voice) (bool, error) {
+	w.busy(tr("speaking", "falando"))
+	audio, err := voice.Speak(ctx, tr("Hello. I am Jarvis. How can I help you?", "Olá. Eu sou o Jarvis. Como posso ajudar?"), "wav")
+	if err == nil {
+		err = media.Play(ctx, audio)
+	}
+	if w.rest(); err != nil {
+		return false, err
+	}
+	return w.yes(ctx, tr("Did you hear it, and like it?", "Você ouviu, e gostou?"), true)
+}
+
+// systemVoice picks one of the voices of this machine.
+func (w *wizard) systemVoice(ctx context.Context, before string) error {
 	voices, err := media.Voices(ctx)
 	if err != nil {
 		w.failed(err)
@@ -57,7 +172,7 @@ func (w *wizard) speech(ctx context.Context) error {
 	for i, v := range voices {
 		options = append(options, strconv.Itoa(i+2))
 		texts = append(texts, strings.TrimSpace(printable(fmt.Sprintf("%s  %s %s", v.Name, v.Language, v.About))))
-		if v.Name == w.set["JARVIS_SPEECH_VOICE"] {
+		if v.Name == before {
 			def = options[i+1]
 		}
 	}
@@ -74,17 +189,11 @@ func (w *wizard) speech(ctx context.Context) error {
 		if i, _ := strconv.Atoi(choice); i > 1 {
 			name = voices[i-2].Name
 		}
-		w.busy(tr("speaking", "falando"))
-		audio, err := media.System{Name: name}.Speak(ctx, tr("Hello. I am Jarvis. How can I help you?", "Olá. Eu sou o Jarvis. Como posso ajudar?"), "wav")
-		if err == nil {
-			err = media.Play(ctx, audio)
-		}
-		w.rest()
-		if err != nil {
+		good, err := w.hear(ctx, media.System{Name: name})
+		if err != nil && ctx.Err() == nil {
 			w.failed(err)
 			return nil
 		}
-		good, err := w.yes(ctx, tr("Did you hear it, and like it?", "Você ouviu, e gostou?"), true)
 		if err != nil {
 			return err
 		}

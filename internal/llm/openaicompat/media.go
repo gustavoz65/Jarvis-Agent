@@ -99,10 +99,14 @@ func (c *Client) request(ctx context.Context, method, address string, body any) 
 	return raw, nil
 }
 
-// Request sends a body to a path of the service and decodes its JSON answer, for the endpoints that
-// belong to one vendor.
-func (c *Client) Request(ctx context.Context, path string, body, out any) error {
-	raw, err := c.request(ctx, http.MethodPost, c.o.BaseURL+path, body)
+// Download returns what a path of the service answers, for the endpoints that belong to one vendor.
+func (c *Client) Download(ctx context.Context, method, path string, body any) ([]byte, error) {
+	return c.request(ctx, method, c.o.BaseURL+path, body)
+}
+
+// Request is Download for an answer in JSON.
+func (c *Client) Request(ctx context.Context, method, path string, body, out any) error {
+	raw, err := c.Download(ctx, method, path, body)
 	if err != nil {
 		return err
 	}

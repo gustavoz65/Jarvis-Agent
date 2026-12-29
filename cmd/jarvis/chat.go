@@ -353,7 +353,11 @@ func (c *chatter) toggleVoice(ctx context.Context) error {
 		}
 		c.voice = voice
 		values[speakSetting] = "true"
-		c.printf("%s\n", tr("  I will speak the answers. /voice turns it off; the audio is not stored.", "  Vou falar as respostas. /voz desliga; o áudio não fica salvo."))
+		if voice.kept {
+			c.printf("%s\n", tr("  I will speak the answers. /voice turns it off, and /forget also erases the audio.", "  Vou falar as respostas. /voz desliga, e /esquecer apaga também os áudios."))
+		} else {
+			c.printf("%s\n", tr("  I will speak the answers. /voice turns it off; the audio is not stored.", "  Vou falar as respostas. /voz desliga; o áudio não fica salvo."))
+		}
 		c.voice.say(ctx, tr("Hello. I am Jarvis.", "Olá. Eu sou o Jarvis."))
 	}
 	err := c.env.settings.locked // then the choice is only for this conversation
@@ -377,6 +381,12 @@ func (c *chatter) forget(ctx context.Context) error {
 		return err
 	}
 	c.session = ""
+	c.voice.hush() // what is being said would be stored
+	if cfg, err := voiceConfig(c.env); err != nil {
+		return err
+	} else if err := os.RemoveAll(said(cfg)); err != nil {
+		return err
+	}
 	c.printf(tr("  Erased: %d memories and %d conversations.\n", "  Apagado: %d memórias e %d conversas.\n"), f.Memories, f.Conversations)
 	if f.InProgress > 0 {
 		c.printf(tr("  %d conversations stayed because work is in progress in them.\n", "  %d conversas ficaram, porque têm trabalho em andamento.\n"), f.InProgress)

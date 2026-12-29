@@ -123,6 +123,7 @@ type Media struct {
 	Vision        []Route // the first model that sees, and the ones to try when it fails
 	Image, Speech MediaService
 	Voice         string // empty uses the default of the provider
+	KeepSpeech    int64  // bytes of what was already said that the command keeps, to say it again without the service
 }
 
 // MediaService is who makes pictures or speech. An empty address or key uses that of the provider.
@@ -212,9 +213,10 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 				Vision: r.routes("JARVIS_VISION_MODELS"),
 				Image: MediaService{r.oneOf("JARVIS_IMAGE_PROVIDER", "", "", "nvidia", "openai"), r.str("JARVIS_IMAGE_MODEL", ""),
 					r.url("JARVIS_IMAGE_BASE_URL", ""), Secret(r.str("JARVIS_IMAGE_API_KEY", ""))},
-				Speech: MediaService{r.oneOf("JARVIS_SPEECH_PROVIDER", "", "", "system", "openai"), r.str("JARVIS_SPEECH_MODEL", ""),
+				Speech: MediaService{r.oneOf("JARVIS_SPEECH_PROVIDER", "", "", "system", "openai", "fish"), r.str("JARVIS_SPEECH_MODEL", ""),
 					r.url("JARVIS_SPEECH_BASE_URL", ""), Secret(r.str("JARVIS_SPEECH_API_KEY", ""))},
-				Voice: r.str("JARVIS_SPEECH_VOICE", ""),
+				Voice:      r.str("JARVIS_SPEECH_VOICE", ""),
+				KeepSpeech: int64(r.intRange("JARVIS_SPEECH_KEEP_MB", 0, 0, 100_000)) << 20,
 			},
 			BrowserEnabled: r.boolean("JARVIS_BROWSER_ENABLED", false),
 			ChromePath:     r.str("JARVIS_CHROME_PATH", ""),

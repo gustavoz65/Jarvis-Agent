@@ -65,7 +65,7 @@ resolver nome → validar schema → avaliar risco → política (allow / ask / 
 | `web.fetch` | `net:fetch` | read | Proteção contra SSRF no nível do dial |
 | `vision.analyze` | `media:use`, e `fs:read` ou `net:fetch` | read | Foto de arquivo pergunta antes de ir a um serviço remoto. A imagem é redesenhada: sai pequena e sem EXIF |
 | `image.generate` | `media:use`, `fs:write` | write | O que chega é decodificado antes de virar arquivo |
-| `speech.synthesize` | `media:use`, `fs:write` | write | Voz do sistema (nada sai da máquina) ou API compatível |
+| `speech.synthesize` | `media:use`, `fs:write` | write | Voz do sistema (nada sai da máquina), Fish Audio ou API compatível |
 | `web.search` | `net:fetch` | read | SearXNG, Brave ou Tavily. Busca com cara de credencial é negada |
 | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type` | `browser:use` | read / write | Desligadas por padrão; exigem Chromium. O pedido de aprovação diz em qual elemento será o clique |
 | `browser.script`, `browser.cdp` | `browser:use` | write | JavaScript na página, e comandos do DevTools de uma lista fechada. Presos ao site que foi aprovado |

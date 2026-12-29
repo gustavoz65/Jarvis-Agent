@@ -125,7 +125,7 @@ func Play(ctx context.Context, audio []byte) error {
 	}
 	defer os.RemoveAll(dir)
 	file := filepath.Join(dir, "speech.wav")
-	if err := os.WriteFile(file, audio, 0o600); err != nil {
+	if err := os.WriteFile(file, complete(audio), 0o600); err != nil {
 		return err
 	}
 	switch runtime.GOOS {
