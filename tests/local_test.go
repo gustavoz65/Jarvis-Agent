@@ -3,8 +3,10 @@ package tests
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,6 +30,10 @@ func TestOneMachine(t *testing.T) {
 	config, workspace := filepath.Join(home, "settings", "config.env"), filepath.Join(home, "files")
 	s := &system{t: t, env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "LOCALAPPDATA=" + home, "SystemRoot=" + os.Getenv("SystemRoot"),
 		"JARVIS_CONFIG=" + config, "JARVIS_KEYCHAIN=off", "JARVIS_LANG=en"}}
+	answers := []string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "y", "n", "Ana", ""}
+	if exec.Command("docker", "info").Run() == nil || exec.Command("bwrap", "--version").Run() == nil {
+		answers = slices.Insert(answers, 9, "n") // scripts, only offered where they can be isolated
+	}
 
 	if _, errOut, err := s.try("", "hello"); err == nil || !strings.Contains(errOut, "jarvis setup") {
 		t.Fatalf("without configuration: %v %s", err, errOut)
@@ -38,7 +44,7 @@ func TestOneMachine(t *testing.T) {
 	if _, err := os.Stat(config); err == nil {
 		t.Error("an abandoned setup stored something")
 	}
-	out := s.cli(strings.Join([]string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "y", "n", "Ana", ""}, "\n"), "setup")
+	out := s.cli(strings.Join(answers, "\n"), "setup")
 	if !strings.Contains(out, "The model answered") || strings.Contains(out, "test-key") {
 		t.Fatalf("setup: %s", out)
 	}

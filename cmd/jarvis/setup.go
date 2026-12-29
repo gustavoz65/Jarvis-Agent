@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"os/user"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/code"
 	terminalTool "github.com/gustavoz65/jarvis-agent/internal/tools/terminal"
 )
 
@@ -461,9 +463,42 @@ func (w *wizard) tools(ctx context.Context) error {
 		}
 	}
 	w.set["JARVIS_TERMINAL_ENABLED"] = strconv.FormatBool(terminal)
+	if err := w.sandbox(ctx); err != nil {
+		return err
+	}
 	browser, err := w.yes(ctx, tr("May it use a browser? Needs Chrome or Chromium installed.", "Ele pode usar um navegador? Precisa do Chrome ou Chromium instalado."), w.set["JARVIS_BROWSER_ENABLED"] == "true")
 	w.set["JARVIS_BROWSER_ENABLED"] = strconv.FormatBool(browser)
 	return err
+}
+
+// sandbox offers scripts when this machine can isolate them.
+func (w *wizard) sandbox(ctx context.Context) error {
+	chosen, had := "", w.set["JARVIS_CODE_SANDBOX"] != ""
+	if dockerReady(ctx) == nil {
+		chosen = code.Docker
+	} else if _, err := exec.LookPath(code.Bubblewrap); err == nil {
+		chosen = code.Bubblewrap
+	}
+	delete(w.set, "JARVIS_CODE_SANDBOX")
+	if chosen == "" {
+		return nil
+	}
+	yes, err := w.yes(ctx, tr("May it run Python scripts of its own? They run isolated, without network or your files.", "Ele pode rodar scripts Python próprios? Eles rodam isolados, sem rede e sem os seus arquivos."), had)
+	if err != nil || !yes {
+		return err
+	}
+	if chosen == code.Docker {
+		cfg, err := localConfig(environment{lookup: w.lookup})
+		if err == nil {
+			err = download(ctx, cfg.Tools.CodeImage, w.interactive())
+		}
+		if err != nil {
+			w.failed(err)
+			return nil
+		}
+	}
+	w.set["JARVIS_CODE_SANDBOX"] = chosen
+	return nil
 }
 
 func expandHome(p string) string {
@@ -483,6 +518,9 @@ func (w *wizard) user(ctx context.Context) error {
 		want := permissions.Defaults()
 		if w.set["JARVIS_TERMINAL_ENABLED"] == "true" {
 			want = append(want, permissions.TerminalExec)
+		}
+		if w.set["JARVIS_CODE_SANDBOX"] != "" {
+			want = append(want, permissions.CodeRun)
 		}
 		if w.set["JARVIS_BROWSER_ENABLED"] == "true" {
 			want = append(want, permissions.BrowserUse)

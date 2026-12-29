@@ -11,6 +11,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/security"
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/browser"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/code"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/filesystem"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/session"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/terminal"
@@ -53,6 +54,13 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 			a.inBackground(time.Minute, "stop forgotten processes", processes.Sweep)
 			list = append(list, t.Tools()...)
 		}
+	}
+	if name := a.Config.Tools.CodeSandbox; name != "" {
+		run, err := code.New(name, a.Config.Tools.CodeImage)
+		if err != nil {
+			return fmt.Errorf("JARVIS_CODE_SANDBOX: %w", err)
+		}
+		list = append(list, run)
 	}
 	list = append(list, a.Board.Tools(outside)...)
 	return r.Register(list...)

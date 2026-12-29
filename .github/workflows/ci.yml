@@ -45,6 +45,11 @@ jobs:
         run: go vet ./...
       - name: Build
         run: go build ./...
+      - name: Prepare the sandboxes of the code tool
+        run: |
+          docker pull --quiet python:3.13-slim
+          sudo apt-get install --yes --no-install-recommends bubblewrap
+          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
       - name: Test
         run: go test -race ./...
 

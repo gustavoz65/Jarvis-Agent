@@ -106,6 +106,8 @@ type Agent struct {
 type Tools struct {
 	Workspace       string
 	TerminalEnabled bool
+	CodeSandbox     string // empty leaves out the tool that runs scripts
+	CodeImage       string // of the docker sandbox
 	BrowserEnabled  bool
 	ChromePath      string
 	SkillDirs       []string
@@ -178,6 +180,8 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		Tools: Tools{
 			Workspace:       r.str("JARVIS_WORKSPACE", ""),
 			TerminalEnabled: r.boolean("JARVIS_TERMINAL_ENABLED", false),
+			CodeSandbox:     r.str("JARVIS_CODE_SANDBOX", ""),
+			CodeImage:       r.str("JARVIS_CODE_IMAGE", "python:3.13-slim"),
 			BrowserEnabled:  r.boolean("JARVIS_BROWSER_ENABLED", false),
 			ChromePath:      r.str("JARVIS_CHROME_PATH", ""),
 			SkillDirs:       r.list("JARVIS_SKILL_DIRS"),
