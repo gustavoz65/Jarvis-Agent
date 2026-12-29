@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -30,6 +31,7 @@ type remote struct {
 	token string
 	http  *http.Client
 	facts [][2]string // about the agent, shown to the user
+	log   *slog.Logger
 	close func()
 }
 
@@ -47,7 +49,7 @@ func connect(lookup func(string) (string, bool)) (*remote, error) {
 	if token == "" {
 		return nil, errors.New("set JARVIS_TOKEN with a token from `jarvis token issue`")
 	}
-	return &remote{base: strings.TrimRight(base, "/"), token: token, http: &http.Client{}, facts: [][2]string{{tr("server", "servidor"), u.Host}}, close: func() {}}, nil
+	return &remote{base: strings.TrimRight(base, "/"), token: token, http: &http.Client{}, facts: [][2]string{{tr("server", "servidor"), u.Host}}, log: slog.New(slog.DiscardHandler), close: func() {}}, nil
 }
 
 // reach finds the agent: a server when the settings name one, or else this process with the database
@@ -250,6 +252,11 @@ func chat(ctx context.Context, env environment, args []string) error {
 	}
 	defer r.close()
 	c.api = r
+	if stop, err := startDevices(ctx, env, r.base, r.log); err != nil {
+		c.problem(fmt.Errorf(tr("the devices of this machine are off: %w", "os aparelhos desta máquina estão fora do ar: %w"), err))
+	} else {
+		defer stop()
+	}
 	if *last && c.session == "" {
 		if err := c.resumeLast(ctx); err != nil {
 			return err

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,7 +65,8 @@ func startLocal(ctx context.Context, env environment) (*remote, error) {
 	if err != nil {
 		return nil, err
 	}
-	a, err := app.New(ctx, cfg, observability.NewLogger(log, cfg.LogLevel))
+	logger := observability.NewLogger(log, cfg.LogLevel)
+	a, err := app.New(ctx, cfg, logger)
 	if err != nil {
 		return nil, errors.Join(err, log.Close())
 	}
@@ -87,7 +89,7 @@ func startLocal(ctx context.Context, env environment) (*remote, error) {
 	serving, stop := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan error, 1)
 	go func() { done <- a.Serve(serving, ln, true) }()
-	return &remote{base: "http://" + ln.Addr().String(), token: secret, http: &http.Client{}, facts: facts(cfg), close: func() {
+	return &remote{base: "http://" + ln.Addr().String(), token: secret, http: &http.Client{}, facts: facts(cfg), log: logger, close: func() {
 		end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = a.Store.RevokeToken(end, token.ID) // it expires anyway
@@ -149,7 +151,8 @@ func serve(ctx context.Context, env environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, observability.NewLogger(env.out, cfg.LogLevel))
+	logger := observability.NewLogger(env.out, cfg.LogLevel)
+	a, err := app.New(ctx, cfg, logger)
 	if err != nil {
 		return err
 	}
@@ -158,6 +161,16 @@ func serve(ctx context.Context, env environment, args []string) error {
 	if err != nil {
 		return err
 	}
+	at := ln.Addr().(*net.TCPAddr)
+	host := at.IP.String()
+	if at.IP.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	stop, err := startDevices(ctx, env, "http://"+net.JoinHostPort(host, strconv.Itoa(at.Port)), logger)
+	if err != nil {
+		return err
+	}
+	defer stop()
 	err = a.Serve(ctx, ln, true)
 	end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()

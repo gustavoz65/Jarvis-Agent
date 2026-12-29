@@ -90,6 +90,7 @@ func (w *wizard) run(ctx context.Context) error {
 		w.say(tr("This system has no keychain, so these credentials are in that file, which only you can read: %s", "Este sistema não tem um cofre de senhas, então estas credenciais ficaram nesse arquivo, que só você pode ler: %s"), strings.Join(exposed, ", "))
 	}
 	w.say(tr("Type `jarvis` to talk, or `jarvis` and what you want.", "Digite `jarvis` para conversar, ou `jarvis` e o que você quer."))
+	w.say(tr("`jarvis device add` connects a computer or a device of your home.", "`jarvis device add` conecta um computador ou um aparelho da sua casa."))
 	return nil
 }
 

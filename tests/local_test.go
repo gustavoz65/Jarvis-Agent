@@ -2,7 +2,10 @@ package tests
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gustavoz65/jarvis-agent/internal/testdb"
@@ -25,6 +29,10 @@ func TestOneMachine(t *testing.T) {
 			return testllm.Use("fs_write", map[string]any{"path": "note.txt", "content": "hi"})
 		} else if strings.Contains(last.Content, "command") {
 			return testllm.Use("terminal_run", map[string]any{"command": "echo made by a shell | tee made.txt"})
+		} else if strings.Contains(last.Content, "lamp") {
+			return testllm.Use("device_turn_on", map[string]any{"device": "lamp"})
+		} else if strings.Contains(last.Content, "what are you for") {
+			return testllm.Say("%s", r.Messages[0].Content)
 		}
 		return testllm.Say("heard %d words", len(strings.Fields(r.Last().Content)))
 	})
@@ -79,6 +87,27 @@ func TestOneMachine(t *testing.T) {
 	if out := s.cli("/board 1 archive\n/board\n/quit\n"); !strings.Contains(out, "The board is empty") {
 		t.Errorf("board in the conversation: %s", out)
 	}
+	if out := s.cli("", "what are you for"); !strings.Contains(out, "jarvis device add") || !strings.Contains(out, "using a real browser") || strings.Contains(out, "running commands,") {
+		t.Errorf("the agent does not know what it can do: %s", out)
+	}
+	var lit atomic.Bool
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			lit.Store(true)
+		}
+		_, _ = fmt.Fprintf(w, `{"state":%q}`, map[bool]string{true: "on", false: "off"}[lit.Load()])
+	}))
+	defer relay.Close()
+	if out := s.cli("3\nlamp\n"+relay.URL+"\n", "device", "add"); !strings.Contains(out, "Open a new conversation") {
+		t.Errorf("adding a device: %s", out)
+	}
+	if out := s.cli("turn on the lamp\ny\n/quit\n") + s.cli("", "device"); !lit.Load() || !strings.Contains(out, "device.turn_on") || !strings.Contains(out, "lamp  see if it is on, turn on, turn off") {
+		t.Errorf("the lamp is on: %v\n%s", lit.Load(), out)
+	}
+	if out := s.cli("", "what are you for"); !strings.Contains(out, `"lamp": switch`) {
+		t.Errorf("the agent does not know the lamp: %s", out)
+	}
+	s.cli("", "device", "remove", "lamp")
 	// This machine was configured before there was a vault, so the key is made now.
 	before, err := os.ReadFile(config)
 	if err != nil {

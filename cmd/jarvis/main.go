@@ -35,6 +35,7 @@ func commands() map[string]command {
 	return map[string]command{
 		"chat":         {"[-c] [-m MESSAGE] [-session ID]", "talk to the agent; -c continues the last conversation", chat},
 		"board":        {"[CARD [ACTION TEXT]]", "show the board, a card, or act on one", interruptible(boardCommand)},
+		"device":       {"[add | remove NAME]", "the computers and devices the agent controls", interruptible(deviceCommand)},
 		"vault":        {"[add | remove NAME]", "the logins the agent may use without seeing the password", interruptible(vaultCommand)},
 		"setup":        {"", "configure this machine", setup},
 		"serve":        {"[-addr HOST:PORT]", "run the API and the background work here, until stopped", interruptible(serve)},
