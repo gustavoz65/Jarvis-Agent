@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -126,7 +127,7 @@ func (a *App) build(ctx context.Context) error {
 	}
 	a.Board = &board.Service{Store: a.Store, Log: a.Log, MaxRunning: cfg.Tools.BoardWorkers}
 	registry := tools.NewRegistry() // filled below: delegation needs the engine, which needs the registry
-	prompt := &agent.PromptBuilder{Name: cfg.Agent.Name, Now: time.Now, Sections: []agent.PromptSection{a.memorySection, a.skillSection}}
+	prompt := &agent.PromptBuilder{Name: cfg.Agent.Name, Now: time.Now, Sections: []agent.PromptSection{a.abilitySection, a.memorySection, a.skillSection}}
 	sessions := &agent.SessionFactory{Registry: registry, Prompt: prompt}
 	broker := agent.NewBroker()
 	me := owner()
@@ -190,6 +191,35 @@ func (a *App) memorySection(ctx context.Context, u identity.User, s conversation
 		return "", nil
 	}
 	return a.Memory.PromptSection(ctx, u.ID)
+}
+
+// optional are the tools that depend on the installation, with what they are for.
+var optional = []struct{ tool, what string }{
+	{"fs.read", "reading and writing files"}, {"terminal.run", "running commands"}, {"code.run", "running Python scripts"},
+	{"browser.navigate", "using a real browser"}, {"web.search", "searching the web"}, {"vision.analyze", "looking at pictures"},
+}
+
+// abilitySection tells the agent what it is for, also when nothing is connected yet. Without it the
+// model denies abilities that only wait for a setting.
+func (a *App) abilitySection(ctx context.Context, u identity.User, s conversation.Session) (string, error) {
+	if s.Depth > 0 {
+		return "", nil
+	}
+	home, err := a.Devices.PromptSection(ctx, u.ID)
+	if err != nil {
+		return "", err
+	}
+	var off []string
+	for _, o := range optional {
+		if !slices.Contains(s.Tools, o.tool) {
+			off = append(off, o.what)
+		}
+	}
+	text := "# What you are for\nYou are the agent of the user's computer and home: you do work here, and you control the devices of the home.\n" + home
+	if len(off) > 0 {
+		text += "\nYou can also do these, but they are off in this conversation: " + strings.Join(off, ", ") + ". The user turns them on with `jarvis setup`. Say so when a request needs one of them, instead of saying that you cannot."
+	}
+	return text, nil
 }
 
 func (a *App) skillSection(ctx context.Context, u identity.User, s conversation.Session) (string, error) {

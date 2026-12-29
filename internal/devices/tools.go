@@ -3,8 +3,12 @@ package devices
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
@@ -27,6 +31,25 @@ func (s *Service) Tools() []tools.Tool {
 		out = append(out, &t)
 	}
 	return out
+}
+
+// PromptSection says which devices there are, or how the user connects one. States change, so they are
+// left to the tools.
+func (s *Service) PromptSection(ctx context.Context, user uuid.UUID) (string, error) {
+	all, err := s.Store.Devices(ctx, user)
+	if err != nil {
+		return "", err
+	}
+	if len(all) == 0 {
+		return "No device is connected yet. You support turning computers of the network on, off and on again, and devices such as a lamp or an outlet that answer HTTP on the local network. " +
+			"When the user wants one, tell them to run `jarvis device add` in a terminal and then open a new conversation.", nil
+	}
+	var b strings.Builder
+	b.WriteString("Devices connected now, which you control with the computer and device tools:")
+	for _, d := range all {
+		fmt.Fprintf(&b, "\n- %q: %s", d.Name, d.Kind)
+	}
+	return b.String(), nil
 }
 
 type listTool struct{ s *Service }
