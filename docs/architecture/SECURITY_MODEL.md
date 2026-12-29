@@ -55,6 +55,17 @@ confere o número e a hora de início, para não atingir outro que herdou o núm
 Isso **não é** um sandbox: um comando aprovado roda com o usuário do processo. Em servidor, rode o
 worker em contêiner, sem root e sem montar o que ele não deve ler.
 
+## Scripts
+
+Desligados por padrão (`JARVIS_CODE_SANDBOX`). O sandbox não tem rede, credenciais nem arquivos da máquina,
+roda sem privilégios, com o disco só para leitura e limites de memória, processos e tempo. Os testes tentam ler
+o ambiente do processo pai, arquivos do host e o socket do Docker, abrir conexões e esgotar os limites.
+
+O que o script quer de fora passa pelas ferramentas, com as regras de sempre. Ligar `code.run` não dá ao
+modelo nada que ele já não pudesse pedir.
+
+O isolamento é o do kernel. Para código de desconhecidos, use uma máquina virtual.
+
 ## Arquivos
 
 `os.Root` (Go ≥ 1.24) resolve caminhos dentro do workspace no kernel; `..` e links simbólicos que

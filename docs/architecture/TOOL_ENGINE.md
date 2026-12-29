@@ -61,6 +61,7 @@ resolver nome → validar schema → avaliar risco → política (allow / ask / 
 | `fs.write`, `fs.patch` | `fs:write` | write | Mesma raiz; pedem aprovação por padrão |
 | `terminal.run` | `terminal:exec` | dinâmico | Desligada por padrão; ver o modelo de segurança |
 | `process.manage` | `terminal:exec` | dinâmico | Acompanha os processos que o terminal deixou em segundo plano; escrever na entrada deles pede aprovação |
+| `code.run` | `code:run` | internal | Desligada por padrão. Python em sandbox, que chama as outras ferramentas; com `allow_changes`, pede aprovação |
 | `web.fetch` | `net:fetch` | read | Proteção contra SSRF no nível do dial |
 | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type` | `browser:use` | read / write | Desligadas por padrão; exigem Chromium. O pedido de aprovação diz em qual elemento será o clique |
 | `memory.manage`, `memory.search` | `memory:write`, `memory:read` | write / read | Gravações do modelo nascem como não confirmadas |
@@ -76,6 +77,19 @@ resolver nome → validar schema → avaliar risco → política (allow / ask / 
 | `board.attach_url` | `board:write`, `net:fetch` | internal | Mesma proteção contra SSRF de `web.fetch` |
 | `board.attachments` | `board:read` | read / write | Salvar um anexo na pasta de trabalho pede aprovação, como `fs.write` |
 | `tool_output.read` | — | read | Continuação de resultado grande |
+
+## Scripts que chamam ferramentas
+
+`code.run` recebe Python e o executa em um sandbox (`docker` ou `bwrap`). O script fala com o agente por
+linhas JSON na entrada e na saída do processo, então funciona igual em qualquer sistema. Uma ferramenta chama
+outra por `Call.Use`, que passa pelo mesmo Executor:
+
+- Cada chamada é validada, autorizada, registrada e auditada, com o ID `<chamada>::<número>`.
+- O que pediria aprovação é negado, porque um script não pode esperar. Com `allow_changes`, o usuário aprova o
+  script inteiro antes, lendo o código. Ações destrutivas continuam negadas.
+- Um script faz no máximo 50 chamadas e dura no máximo 10 minutos. Um script não inicia outro.
+- Cada execução começa do zero. O Hermes mantém um interpretador por conversa; aqui o estado não sobreviveria à
+  troca de processo, que é parte do desenho dos runs.
 
 ## O quadro
 

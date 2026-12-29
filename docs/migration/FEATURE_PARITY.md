@@ -82,8 +82,8 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 
 ## Ferramenta por ferramenta
 
-As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 29 têm equivalente, 2 têm
-equivalente parcial e 10 não têm.
+As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 30 têm equivalente, 2 têm
+equivalente parcial e 9 não têm.
 
 | Hermes | Jarvis | Situação |
 |---|---|---|
@@ -97,7 +97,7 @@ equivalente parcial e 10 não têm.
 | `skill_manage` | `skill.propose` | 🟡 o agente só propõe; quem ativa é o usuário |
 | `browser_exec` | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type` | 🟡 ações fixas, sem código livre no navegador |
 | `web_search` | — | ⏸ exige provedor de busca |
-| `execute_code` | — | ⏸ exige sandbox |
+| `execute_code` | `code.run` | ✅ sempre em sandbox; cada execução começa do zero |
 | `vision_analyze`, `image_generate`, `text_to_speech` | — | ⏸ |
 | `computer_use` (controlar a tela) | — | ⏸ |
 | `browser_cdp`, `browser_dialog`, `browser_vault` | — | ⏸ diálogos são dispensados; o agente não digita senhas |

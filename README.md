@@ -98,6 +98,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Grupo | Como ligar |
 |---|---|
 | Arquivos | `JARVIS_WORKSPACE=/caminho`: o agente não sai desse diretório |
+| Scripts Python isolados | `JARVIS_CODE_SANDBOX=docker` (ou `bwrap`), e a permissão `code:run` no usuário |
 | Terminal e processos em segundo plano | Também `JARVIS_TERMINAL_ENABLED=true`, e a permissão `terminal:exec` no usuário |
 | Navegador | `JARVIS_BROWSER_ENABLED=true`, a permissão `browser:use` e um Chromium instalado |
 | Web, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
