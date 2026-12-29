@@ -1,0 +1,3 @@
+config JARVIS_EMULATOR
+    bool "Run in QEMU: network card instead of Wi-Fi"
+    default n

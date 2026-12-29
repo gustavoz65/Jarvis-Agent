@@ -14,4 +14,15 @@ The Go code is original. These parts adapt text or rules of Hermes Agent:
   - internal/agent: guardrail thresholds, parallel planning rules, guidance to the model
   - internal/llm/nvidia: request adjustments for NVIDIA NIM and Moonshot tool schemas
 
+The firmware for the ESP32, which released binaries of jarvis carry, contains these works:
+
+  - ESP-IDF, copyright Espressif Systems, and Mbed TLS: Apache License 2.0
+  - FreeRTOS, copyright Amazon.com, Inc. or its affiliates, and cJSON, copyright Dave Gamble and
+    cJSON contributors: MIT License
+  - lwIP, copyright Swedish Institute of Computer Science, and wpa_supplicant, copyright Jouni
+    Malinen and contributors: BSD License
+  - Newlib: https://sourceware.org/newlib/COPYING.NEWLIB
+
+ESP-IDF lists every notice: https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32/COPYRIGHT.html
+
 Third-party Go modules keep their own licenses, listed by `go-licenses` or in the module cache.
