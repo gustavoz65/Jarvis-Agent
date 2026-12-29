@@ -69,7 +69,7 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Componente original | Responsabilidade | Arquivos de origem | Dependências | Equivalente em Go | Estratégia | Critérios de aceitação | Status |
 |---|---|---|---|---|---|---|---|
 | API de runs | Execução por HTTP | `gateway/platforms/api_server*.py` | Loop | `transport/http` | Contrato próprio, `/v1/runs` | Idempotência, eventos, aprovação, steer, cancelar | ✅ |
-| CLI | Uso no terminal | `cli.py`, `hermes_cli/` | API | `cmd/cli` | Cliente enxuto | Conversa com streaming e aprovação | ✅ |
+| CLI | Uso no terminal | `cli.py`, `hermes_cli/` | API | `cmd/jarvis` | Conversa com streaming, markdown e aprovação; roda o agente em si mesmo ou usa um servidor; instalador de um comando | `jarvis` abre a conversa, `jarvis PEDIDO` manda direto, `jarvis setup` configura | ✅ |
 | Função na Vercel | API sem servidor | não existe | Neon | `api/index.go`, `vercel.json` | Mesmo handler, runs em fatias | Handler testado localmente; **deploy real pendente** | 🟡 |
 | Gateway de chat | Telegram, Slack e outros | `gateway/`, `plugins/platforms/` | API | — | Um adaptador por vez | — | ⏸ |
 | Dispositivos | Automação física | não existe no núcleo | — | `internal/devices`, `internal/gateway`, `cmd/gateway` | Novo | Resultado observado, não envio. Provado com aparelhos HTTP e TCP simulados na rede local; **hardware real pendente** | 🟡 |
@@ -81,13 +81,14 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 
 ## Ferramenta por ferramenta
 
-As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 13 têm equivalente, 2 têm
-equivalente parcial e 26 não têm, das quais 14 são do quadro kanban.
+As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 15 têm equivalente, 2 têm
+equivalente parcial e 24 não têm, das quais 14 são do quadro kanban.
 
 | Hermes | Jarvis | Situação |
 |---|---|---|
 | `read_file`, `write_file`, `patch`, `search_files` | `fs.read`, `fs.write`, `fs.patch`, `fs.search` | ✅ |
-| `terminal` | `terminal.run` | ✅ só no próprio computador ou contêiner |
+| `terminal`, `process_manage` | `terminal.run`, `process.manage` | ✅ só no próprio computador ou contêiner; segundo plano só em Linux e macOS |
+| `clarify` | `user.ask` | ✅ a pergunta pausa o run e sobrevive a um reinício |
 | `web_extract` | `web.fetch` | ✅ |
 | `memory`, `session_search`, `todo_list` | `memory.manage` e `memory.search`, `session.search`, `todo.update` | ✅ |
 | `skills_list`, `skill_view` | `skill.list`, `skill.view` | ✅ |
@@ -95,9 +96,7 @@ equivalente parcial e 26 não têm, das quais 14 são do quadro kanban.
 | `skill_manage` | `skill.propose` | 🟡 o agente só propõe; quem ativa é o usuário |
 | `browser_exec` | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type` | 🟡 ações fixas, sem código livre no navegador |
 | `web_search` | — | ⏸ exige provedor de busca |
-| `process_manage` | — | ⏸ |
 | `execute_code` | — | ⏸ exige sandbox |
-| `clarify` | — | ⏸ o agente pergunta no texto da resposta, sem opções clicáveis |
 | `vision_analyze`, `image_generate`, `text_to_speech` | — | ⏸ |
 | `computer_use` (controlar a tela) | — | ⏸ |
 | `browser_cdp`, `browser_dialog`, `browser_vault` | — | ⏸ diálogos são dispensados; o agente não digita senhas |

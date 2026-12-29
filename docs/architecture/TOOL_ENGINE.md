@@ -16,6 +16,7 @@ principal. Interfaces opcionais acrescentam capacidade sem engordar a principal:
 |---|---|
 | `Assessor` | Risco dinâmico a partir dos argumentos (o terminal analisa o comando) |
 | `Scoper` | Recursos lidos e escritos, para o planejador de paralelismo |
+| `Questioner` | A chamada é uma pergunta ao usuário: sempre espera a resposta, que chega em `Call.Answer` |
 | `Availability` | A ferramenta só aparece se fizer sentido para o usuário (ex.: ele tem um dispositivo) |
 
 ## Definição
@@ -58,11 +59,13 @@ resolver nome → validar schema → avaliar risco → política (allow / ask / 
 | `fs.read`, `fs.list`, `fs.search` | `fs:read` | read | Presas à raiz configurada por `os.Root` |
 | `fs.write`, `fs.patch` | `fs:write` | write | Mesma raiz; pedem aprovação por padrão |
 | `terminal.run` | `terminal:exec` | dinâmico | Desligada por padrão; ver o modelo de segurança |
+| `process.manage` | `terminal:exec` | dinâmico | Acompanha os processos que o terminal deixou em segundo plano; escrever na entrada deles pede aprovação |
 | `web.fetch` | `net:fetch` | read | Proteção contra SSRF no nível do dial |
 | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type` | `browser:use` | read / write | Desligadas por padrão; exigem Chromium. O pedido de aprovação diz em qual elemento será o clique |
 | `memory.manage`, `memory.search` | `memory:write`, `memory:read` | write / read | Gravações do modelo nascem como não confirmadas |
 | `session.search` | `memory:read` | read | Busca textual em conversas anteriores do próprio usuário |
 | `skill.list`, `skill.view`, `skill.propose` | `skills:read`, `skills:propose` | read / write | Proposta nunca ativa a skill |
+| `user.ask` | — | internal | Até 5 perguntas, com ou sem opções. Sem ninguém presente, é negada |
 | `todo.update` | — | internal | Plano de trabalho da sessão |
 | `agent.delegate` | `agent:delegate` | write | Subagentes |
 | `schedule.manage` | `schedule:write` | write | Pede aprovação para criar |

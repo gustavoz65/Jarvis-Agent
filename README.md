@@ -12,10 +12,51 @@ escrito em Python. Nenhum código Python é usado aqui; a referência para compa
 | Como um run é executado | [Agent Engine](docs/architecture/AGENT_ENGINE.md) |
 | O que protege o sistema | [Modelo de segurança](docs/architecture/SECURITY_MODEL.md) |
 
-## Começar com Docker
+## Instalar e usar
 
-Requer uma chave da NVIDIA ([build.nvidia.com](https://build.nvidia.com)), ou um Ollama local
-(`JARVIS_LLM_PROVIDER=ollama`).
+Linux e macOS:
+
+```bash
+gh api repos/gustavoz65/Jarvis-Agent/contents/install.sh -H 'Accept: application/vnd.github.raw' | sh
+```
+
+Windows, no PowerShell:
+
+```powershell
+gh api repos/gustavoz65/Jarvis-Agent/contents/install.ps1 -H 'Accept: application/vnd.github.raw' | Out-String | Invoke-Expression
+```
+
+O `gh` ([GitHub CLI](https://cli.github.com), com `gh auth login` feito) é necessário enquanto o
+repositório for privado. O instalador baixa a última release e confere o checksum. Se não houver release,
+compila o código, e para isso precisa do Go.
+
+```bash
+jarvis                   # abre a conversa; na primeira vez, configura
+jarvis liga o pc         # manda o pedido e sai
+jarvis -c e a impressora # continua a última conversa
+jarvis setup             # muda a configuração
+```
+
+`jarvis setup` começa com uma escolha:
+
+| Opção | Banco | Modelo |
+|---|---|---|
+| 1. Seus serviços | Você cola a conexão (Neon ou outro PostgreSQL). Máquinas com o mesmo banco dividem memória e conversas | Você cola a chave da NVIDIA ([build.nvidia.com](https://build.nvidia.com)) ou de outro serviço |
+| 2. Tudo nesta máquina | O Jarvis sobe um contêiner PostgreSQL | O Jarvis sobe um contêiner Ollama e baixa o modelo, ou você cola uma chave |
+| 3. Servidor | Só o endereço de um Jarvis que já está no ar, e um token | |
+
+As credenciais vão para o cofre de senhas do sistema (Keychain, Credential Manager ou Secret Service).
+Onde ele não existe, ficam em um arquivo que só o seu usuário lê, e o setup avisa. Uma variável de
+ambiente sempre vale mais que o que foi gravado.
+
+Nas opções 1 e 2 o agente roda dentro do próprio comando, então agendamentos e tarefas só andam enquanto
+ele está aberto. Em uma máquina que fica ligada, use `jarvis serve`.
+
+Ações que mudam algo aparecem com os argumentos exatos e esperam o seu sim.
+
+## Servidor com Docker
+
+Requer uma chave da NVIDIA, ou um Ollama (`JARVIS_LLM_PROVIDER=ollama`).
 
 ```bash
 cp .env.example .env   # preencha NVIDIA_API_KEY
@@ -24,17 +65,10 @@ docker compose run --rm --entrypoint jarvis api user create -name voce
 docker compose run --rm --entrypoint jarvis api token issue -user ID_DO_USUARIO
 ```
 
-O token aparece uma única vez. Com ele, converse:
+O token aparece uma única vez. Para conversar, use a opção 3 do `jarvis setup` com
+`http://localhost:8080` e esse token.
 
-```bash
-go build -o jarvis ./cmd/cli
-export JARVIS_URL=http://localhost:8080 JARVIS_TOKEN=jvu_...
-./jarvis chat
-```
-
-Ações que mudam algo aparecem com os argumentos exatos e esperam o seu `y`.
-
-## Começar sem Docker
+## Servidor sem Docker
 
 Requer Go (versão em [`go.mod`](go.mod)) e PostgreSQL 15 ou mais novo, com `unaccent`. O pgvector é
 opcional.
@@ -42,7 +76,7 @@ opcional.
 ```bash
 export DATABASE_URL='postgres://jarvis:jarvis@localhost:5432/jarvis?sslmode=disable'
 export NVIDIA_API_KEY=...
-go run ./cmd/cli migrate
+go run ./cmd/jarvis migrate
 JARVIS_EMBEDDED_WORKER=true go run ./cmd/api
 ```
 
@@ -51,7 +85,7 @@ JARVIS_EMBEDDED_WORKER=true go run ./cmd/api
 | `cmd/api` | API HTTP e streaming (SSE) |
 | `cmd/worker` | Runs em fila, tarefas, agendamentos e manutenção. Pode rodar em várias cópias |
 | `cmd/gateway` | Fica na rede de casa e executa comandos de dispositivos |
-| `cmd/cli` | Conversa e administração. Sem argumentos, lista os comandos |
+| `cmd/jarvis` | O comando `jarvis`: conversa, configuração e administração. `jarvis help` lista os comandos |
 
 Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido impede a inicialização.
 
@@ -60,9 +94,9 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Grupo | Como ligar |
 |---|---|
 | Arquivos | `JARVIS_WORKSPACE=/caminho`: o agente não sai desse diretório |
-| Terminal | Também `JARVIS_TERMINAL_ENABLED=true`, e a permissão `terminal:exec` no usuário |
+| Terminal e processos em segundo plano | Também `JARVIS_TERMINAL_ENABLED=true`, e a permissão `terminal:exec` no usuário |
 | Navegador | `JARVIS_BROWSER_ENABLED=true`, a permissão `browser:use` e um Chromium instalado |
-| Web, memória, plano, skills, subagentes, agendamentos | Ligadas por padrão |
+| Web, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
 | Dispositivos | Aparecem quando um gateway anuncia algum |
 
 Permissões mudam com `jarvis user permit`. A API e o worker executam runs, então precisam da mesma
@@ -119,6 +153,8 @@ go vet ./... && go test -race ./...
 
 Para testar contra o modelo real, que consome a sua cota:
 `JARVIS_LIVE_TEST=1 NVIDIA_API_KEY=... go test -run Live ./internal/llm/nvidia`.
+
+Uma tag `v*` publica os binários que os instaladores baixam (`scripts/release.sh`).
 
 Uma ferramenta nova implementa `tools.Tool` e é registrada em `internal/app`; o motor não muda.
 

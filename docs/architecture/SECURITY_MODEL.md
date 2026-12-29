@@ -48,6 +48,10 @@ Desligado por padrão (`JARVIS_TERMINAL_ENABLED`). Quando ligado:
 - Diretório de trabalho preso ao workspace, grupo de processos próprio morto no cancelamento, saída
   limitada.
 
+Um processo em segundo plano passa pela mesma análise e sempre pede aprovação. Cada usuário tem até 8 ao
+mesmo tempo, por até 24 horas e 64 MB de saída, e só enxerga os seus. Para parar um processo, o agente
+confere o número e a hora de início, para não atingir outro que herdou o número.
+
 Isso **não é** um sandbox: um comando aprovado roda com o usuário do processo. Em servidor, rode o
 worker em contêiner, sem root e sem montar o que ele não deve ler.
 
@@ -99,6 +103,11 @@ skills aprovadas ou recusadas e gateways criados ou revogados. O usuário lê a 
 
 Somente por variável de ambiente ou arquivo (`*_FILE`, para Docker secrets). A configuração implementa
 `slog.LogValuer` e nunca se imprime por inteiro. O banco não guarda credencial em texto puro.
+
+O comando `jarvis` guarda as credenciais no cofre de senhas do sistema; o arquivo de configuração só diz
+que elas estão lá. Sem cofre (servidores, WSL), elas ficam nesse arquivo, com modo `0600`, e o setup avisa:
+quem lê os arquivos do usuário lê as credenciais. O agente local atende só em `127.0.0.1`, com um token que
+é revogado quando o comando termina.
 
 ## Limitações conhecidas
 
