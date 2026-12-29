@@ -39,7 +39,8 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Arquivos | Ler, gravar, buscar, aplicar patch | `tools/builtin/files/` | — | `internal/tools/filesystem` | `os.Root` | Não escapa da raiz, nem por link | ✅ |
 | Terminal | Executar comandos | `tools/terminal_tool.py`, `terminal_backends/` | Aprovação | `internal/tools/terminal` | Só backend local | Ambiente limpo; mata o grupo | ✅ |
 | Processos em segundo plano | Comandos longos | `terminal_backends/process_registry.py` | Terminal | — | — | — | ⏸ |
-| Web | Buscar e extrair | `tools/web_tools*.py`, `utils/url_safety.py` | — | `internal/tools/web` | Só extração; busca exige provedor | SSRF bloqueado, inclusive em redirect | ✅ |
+| Web: ler uma página | Extrair texto | `tools/web_tools*.py`, `utils/url_safety.py` | — | `internal/tools/web` | HTTP direto, sem serviço externo | SSRF bloqueado, inclusive em redirect | ✅ |
+| Web: buscar | Pesquisar na internet | `tools/web_tools*.py` | Provedor de busca | — | Exige escolher um provedor | — | ⏸ |
 | Navegador | Navegar e clicar | `browser/`, `tools/browser_*` | Chromium | `internal/tools/browser` | chromedp | Abre, extrai, clica e digita em Chromium real; não alcança a rede privada | ✅ |
 | Injeção | Detectar e delimitar | `approval/threat_patterns.py`, `agent/tool_dispatch_helpers.py` | — | `internal/security` | Porte dos padrões | Delimitador forjado não escapa | ✅ |
 | Redação | Ocultar segredos | `agent/redact.py` | — | `internal/security` | Porte reduzido | Formatos conhecidos mascarados | ✅ |
@@ -77,3 +78,31 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Desktop, TUI, dashboard | Interfaces | `apps/`, `ui-tui/`, `web/` | — | — | — | — | 🚫 |
 | Atualizador, cobrança, portal | Produto da Nous | `hermes_cli/update_cmd*`, `agent/billing_*` | — | — | — | — | 🚫 |
 | Trajetórias e avaliação | Pesquisa | `batch_runner.py`, `evals/` | — | — | — | — | 🚫 |
+
+## Ferramenta por ferramenta
+
+As 41 ferramentas de `_HERMES_CORE_TOOLS` (`tools/toolsets.py`, commit `b0f071dd`): 13 têm equivalente, 2 têm
+equivalente parcial e 26 não têm, das quais 14 são do quadro kanban.
+
+| Hermes | Jarvis | Situação |
+|---|---|---|
+| `read_file`, `write_file`, `patch`, `search_files` | `fs.read`, `fs.write`, `fs.patch`, `fs.search` | ✅ |
+| `terminal` | `terminal.run` | ✅ só no próprio computador ou contêiner |
+| `web_extract` | `web.fetch` | ✅ |
+| `memory`, `session_search`, `todo_list` | `memory.manage` e `memory.search`, `session.search`, `todo.update` | ✅ |
+| `skills_list`, `skill_view` | `skill.list`, `skill.view` | ✅ |
+| `delegate_task`, `cronjob_manage` | `agent.delegate`, `schedule.manage` | ✅ |
+| `skill_manage` | `skill.propose` | 🟡 o agente só propõe; quem ativa é o usuário |
+| `browser_exec` | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type` | 🟡 ações fixas, sem código livre no navegador |
+| `web_search` | — | ⏸ exige provedor de busca |
+| `process_manage` | — | ⏸ |
+| `execute_code` | — | ⏸ exige sandbox |
+| `clarify` | — | ⏸ o agente pergunta no texto da resposta, sem opções clicáveis |
+| `vision_analyze`, `image_generate`, `text_to_speech` | — | ⏸ |
+| `computer_use` (controlar a tela) | — | ⏸ |
+| `browser_cdp`, `browser_dialog`, `browser_vault` | — | ⏸ diálogos são dispensados; o agente não digita senhas |
+| `manage_connections` | — | ⏸ |
+| 14 ferramentas `kanban_*` | — | ⏸ há fila de tarefas durável, sem o quadro |
+
+Só no Jarvis: `fs.list`, `tool_output.read` e as de dispositivos (`computer.*`, `device.*`). As ferramentas que
+os clientes e plugins do Hermes acrescentam (desktop, plataformas de chat, vídeo, MCP) não estão na conta.
