@@ -23,6 +23,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/observability"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
+	"github.com/gustavoz65/jarvis-agent/internal/tasks"
 	"github.com/gustavoz65/jarvis-agent/internal/testdb"
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
@@ -491,6 +492,19 @@ func TestShutdownHandsTheRunOver(t *testing.T) {
 	}
 	w.model.block = nil
 	w.pass(run, conversation.RunSucceeded, agent.StopCompleted)
+}
+
+// A task that is cancelled ends its run in the same step: from the queue, another process would take it
+// and call the model again.
+func TestCancellingTheCallerEndsTheRun(t *testing.T) {
+	t.Parallel()
+	w := build(t, setup{}, say("never"))
+	ctx, stop := context.WithCancelCause(t.Context())
+	w.model.block = func(c context.Context) error { stop(tasks.ErrCancelled); <-c.Done(); return context.Cause(c) }
+	out, err := w.engine.RunNow(ctx, w.start("x").ID)
+	if err != nil || out.Status != conversation.RunCancelled || out.StopReason != agent.StopCancelled {
+		t.Fatalf("run %+v err %v", out, err)
+	}
 }
 
 func TestSliceRequeuesAndContinues(t *testing.T) {

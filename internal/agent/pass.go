@@ -62,7 +62,7 @@ func (p *pass) execute(ctx context.Context) (conversation.PassEnd, error) {
 	end, err := p.steps(ctx)
 	if cause := context.Cause(ctx); cause != nil && !end.Status.Final() {
 		switch {
-		case errors.Is(cause, errCancelled):
+		case errors.Is(cause, ErrCancelled):
 			return conversation.PassEnd{Status: conversation.RunCancelled, StopReason: StopCancelled}, nil
 		case errors.Is(cause, errTimeout):
 			return failed(StopTimeout, fmt.Sprintf("stopped after %s of work", p.engine.cfg.RunTimeout)), nil

@@ -111,11 +111,14 @@ const (
 	heartbeatCeiling = 2 * time.Second
 )
 
+// ErrCancelled is the cause of a context whose run must end as cancelled. Any other cause sends the run
+// back to the queue, where another process takes it at once.
+var ErrCancelled = errors.New("cancelled by the user")
+
 var (
-	errCancelled = errors.New("cancelled by the user")
-	errTimeout   = errors.New("run time limit reached")
-	errSlice     = errors.New("slice ended")
-	errPaused    = errors.New("emergency stop")
+	errTimeout = errors.New("run time limit reached")
+	errSlice   = errors.New("slice ended")
+	errPaused  = errors.New("emergency stop")
 )
 
 // RunNow takes a queued run and executes one pass of it in the calling goroutine.
@@ -209,7 +212,7 @@ func (e *Engine) heartbeat(ctx context.Context, l conversation.Lease, stop conte
 		case err != nil:
 			e.Log.WarnContext(ctx, "heartbeat failed", "run", l.RunID.String(), "err", err)
 		case signal == conversation.SignalCancel:
-			stop(errCancelled)
+			stop(ErrCancelled)
 			return
 		case signal == conversation.SignalPause:
 			stop(errPaused)

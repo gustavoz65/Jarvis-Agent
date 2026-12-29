@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/gustavoz65/jarvis-agent/internal/agent"
 	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 	"github.com/gustavoz65/jarvis-agent/internal/observability"
 )
@@ -108,8 +109,9 @@ func (p permanent) Unwrap() error { return p.error }
 // Permanent marks an error that another attempt would not fix.
 func Permanent(err error) error { return permanent{err} }
 
-// ErrCancelled is the cause of a context whose task the user cancelled.
-var ErrCancelled = errors.New("task cancelled")
+// ErrCancelled is the cause of a context whose task the user cancelled. The run that the task follows
+// ends with it, instead of going back to the queue for another process.
+var ErrCancelled = fmt.Errorf("task %w", agent.ErrCancelled)
 
 // Worker executes tasks.
 type Worker struct {
