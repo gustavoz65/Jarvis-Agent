@@ -11,13 +11,15 @@ permissions:
 jobs:
   binaries:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      - name: Build the firmware that jarvis installs in an ESP32
+        run: scripts/firmware.sh "$GITHUB_REF_NAME"
       - name: Build
         run: scripts/release.sh "$GITHUB_REF_NAME" dist
       - name: Publish
