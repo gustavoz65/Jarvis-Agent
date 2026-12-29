@@ -17,6 +17,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
 	"github.com/gustavoz65/jarvis-agent/internal/skills"
+	"github.com/gustavoz65/jarvis-agent/internal/vault"
 )
 
 // AccountStore is what account and administration operations need.
@@ -36,6 +37,7 @@ type Deps struct {
 	Tasks         TaskStore
 	Schedules     *scheduler.Service
 	Board         *board.Service
+	Vault         *vault.Service
 	Skills        *skills.Service
 	Devices       *devices.Service
 	Sessions      *agent.SessionFactory
@@ -92,7 +94,7 @@ func (s *Service) accountOperations() map[Operation]binding {
 func (s *Service) Endpoints() Endpoints {
 	out := Endpoints{}
 	for _, group := range []map[Operation]binding{
-		s.accountOperations(), s.conversationOperations(), s.permissionOperations(), s.memoryOperations(), s.autonomyOperations(), s.boardOperations(), s.deviceOperations(),
+		s.accountOperations(), s.conversationOperations(), s.permissionOperations(), s.memoryOperations(), s.autonomyOperations(), s.boardOperations(), s.vaultOperations(), s.deviceOperations(),
 	} {
 		for name, b := range group {
 			out[name] = endpoint.Chain(

@@ -20,6 +20,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/devices"
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
+	"github.com/gustavoz65/jarvis-agent/internal/vault"
 )
 
 // Authenticator resolves bearer tokens.
@@ -125,6 +126,12 @@ var boardRoutes = []route{
 	{"GET /v1/cards/{card}/files/{file}", api.OpGetCardFile, decode[api.CardFileQuery], encode(200)},
 }
 
+var vaultRoutes = []route{
+	{"POST /v1/logins", api.OpSaveLogin, decode[vault.Request], encode(200)},
+	{"GET /v1/logins", api.OpListLogins, decode[api.Empty], encode(200)},
+	{"DELETE /v1/logins/{name}", api.OpDeleteLogin, decode[api.ByName], encode(204)},
+}
+
 var deviceRoutes = []route{
 	{"POST /v1/gateways", api.OpCreateGateway, decode[api.CreateGatewayRequest], encode(201)},
 	{"GET /v1/gateways", api.OpListGateways, decode[api.Empty], encode(200)},
@@ -145,7 +152,7 @@ var gatewayRoutes = []route{
 
 func routes() []route {
 	var all []route
-	for _, group := range [][]route{accountRoutes, conversationRoutes, permissionRoutes, memoryRoutes, autonomyRoutes, boardRoutes, deviceRoutes} {
+	for _, group := range [][]route{accountRoutes, conversationRoutes, permissionRoutes, memoryRoutes, autonomyRoutes, boardRoutes, vaultRoutes, deviceRoutes} {
 		all = append(all, group...)
 	}
 	return all

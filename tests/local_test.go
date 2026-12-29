@@ -1,10 +1,12 @@
 package tests
 
 import (
+	"bytes"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -76,6 +78,24 @@ func TestOneMachine(t *testing.T) {
 	}
 	if out := s.cli("/board 1 archive\n/board\n/quit\n"); !strings.Contains(out, "The board is empty") {
 		t.Errorf("board in the conversation: %s", out)
+	}
+	// This machine was configured before there was a vault, so the key is made now.
+	before, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := regexp.MustCompile("(?m)^JARVIS_VAULT_KEY=.*\n").Find(before)
+	if len(key) < 50 {
+		t.Error("the setup made no key for the vault")
+	}
+	if err := os.WriteFile(config, bytes.Replace(before, key, nil, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := s.cli("shop.test/login\nana\nthe-pass word\n\n\n", "vault", "add") + s.cli("", "vault"); !strings.Contains(out, "Saved shop.test/login, for https://shop.test") || !strings.Contains(out, "https://shop.test  ana") || strings.Contains(out, "the-pass") {
+		t.Errorf("vault: %s", out)
+	}
+	if out := s.cli("", "vault", "remove", "shop.test/login") + s.cli("", "vault"); !strings.Contains(out, "No login is saved") {
+		t.Errorf("a removed login: %s", out)
 	}
 	if _, errOut, err := s.try("", "user", "lst"); err == nil || !strings.Contains(errOut, "unknown command") {
 		t.Errorf("mistyped command: %v %s", err, errOut)

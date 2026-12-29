@@ -26,11 +26,13 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
 	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
 	"github.com/gustavoz65/jarvis-agent/internal/skills"
 	"github.com/gustavoz65/jarvis-agent/internal/subagents"
 	"github.com/gustavoz65/jarvis-agent/internal/tasks"
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
 	httptransport "github.com/gustavoz65/jarvis-agent/internal/transport/http"
+	"github.com/gustavoz65/jarvis-agent/internal/vault"
 	"github.com/gustavoz65/jarvis-agent/migrations"
 )
 
@@ -52,6 +54,7 @@ type App struct {
 
 	Schedules *scheduler.Service
 	Board     *board.Service
+	Vault     *vault.Service
 
 	closers []func()
 }
@@ -115,6 +118,12 @@ func (a *App) build(ctx context.Context) error {
 	a.Skills = skills.NewService(a.Store, library)
 	a.Devices = &devices.Service{Store: a.Store}
 	a.Schedules = &scheduler.Service{Store: a.Store, Log: a.Log, Now: time.Now}
+	a.Vault = &vault.Service{Store: a.Store}
+	if key := cfg.Tools.VaultKey.Reveal(); key != "" {
+		if a.Vault.Box, err = security.NewBox(key); err != nil {
+			return fmt.Errorf("JARVIS_VAULT_KEY %w", err)
+		}
+	}
 	a.Board = &board.Service{Store: a.Store, Log: a.Log, MaxRunning: cfg.Tools.BoardWorkers}
 	registry := tools.NewRegistry() // filled below: delegation needs the engine, which needs the registry
 	prompt := &agent.PromptBuilder{Name: cfg.Agent.Name, Now: time.Now, Sections: []agent.PromptSection{a.memorySection, a.skillSection}}
@@ -138,7 +147,7 @@ func (a *App) build(ctx context.Context) error {
 		Handlers: map[string]tasks.Handler{tasks.KindPrompt: prompter.Handle, board.KindCard: (&board.Worker{Board: a.Board, Users: a.Store, Prompter: prompter}).Handle}}
 	a.Service = api.New(api.Deps{
 		Accounts: a.Store, Conversations: a.Store, Permissions: a.Store, Memory: a.Memory,
-		Tasks: a.Store, Schedules: a.Schedules, Board: a.Board, Skills: a.Skills, Devices: a.Devices, Sessions: sessions, Runner: a.Runner, Broker: broker,
+		Tasks: a.Store, Schedules: a.Schedules, Board: a.Board, Vault: a.Vault, Skills: a.Skills, Devices: a.Devices, Sessions: sessions, Runner: a.Runner, Broker: broker,
 		Limits: api.Limits{MaxIterations: cfg.Agent.MaxIterations, TokenBudget: cfg.Agent.TokenBudget},
 		Log:    a.Log, Metrics: metrics, Limiter: api.NewLimiter(cfg.HTTP.RequestsPerMin),
 	})

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,7 +21,11 @@ import (
 
 // Tools returns the browser tools.
 func (b *Browser) Tools() []tools.Tool {
-	return []tools.Tool{&navigate{b}, &extract{b}, &click{b}, &typing{b}}
+	list := []tools.Tool{&navigate{b}, &extract{b}, &click{b}, &typing{b}, &dialog{b}, &script{b}, &command{b}}
+	if b.logins != nil {
+		list = append(list, &login{b})
+	}
+	return list
 }
 
 func definition(id string, effect permissions.Effect, description, parameters string) tools.Definition {
@@ -27,10 +33,66 @@ func definition(id string, effect permissions.Effect, description, parameters st
 		Permissions: []string{permissions.BrowserUse}, Description: description, Parameters: parameters}
 }
 
+// result ends a call with what text returns, or with the question the page asks.
+func (t *tab) result(err error, text func() string) (tools.Result, error) {
+	var q *question
+	if errors.As(err, &q) {
+		return tools.Text(t.hide(t.said() + "The page is stopped: " + q.Error())), nil
+	}
+	if err = explain(err); err != nil {
+		var f *tools.Failure
+		if errors.As(err, &f) {
+			f.Message = t.hide(f.Message)
+		}
+		return tools.Result{}, err
+	}
+	return tools.Text(t.hide(text())), nil
+}
+
+// show returns the page as last read, with the logins there are for it.
+func (b *Browser) show(ctx context.Context, c tools.Call, t *tab) func() string {
+	return func() string {
+		text := t.render()
+		if b.logins == nil {
+			return text
+		}
+		list, err := b.logins.List(ctx, c.Principal.UserID)
+		if err != nil {
+			b.log.Warn("the logins could not be read", "error", err)
+		}
+		for _, l := range list {
+			if l.Origin == origin(t.view.URL) {
+				text += fmt.Sprintf("\nSaved login for this site, for browser_login: %q (user %q%s)", l.Name, l.Username, map[bool]string{true: ", with codes"}[l.HasCode])
+			}
+		}
+		return text
+	}
+}
+
+func origin(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// hide takes out the passwords the agent typed without knowing them, in case the page shows them.
+func (t *tab) hide(s string) string {
+	for _, secret := range t.hidden {
+		quoted, _ := json.Marshal(secret) // a string always has a JSON form
+		inner := string(quoted[1 : len(quoted)-1])
+		for _, form := range []string{secret, inner, strings.Trim(strconv.Quote(secret), `"`), url.QueryEscape(secret), url.PathEscape(secret)} {
+			s = strings.ReplaceAll(s, form, "[hidden]")
+		}
+	}
+	return s
+}
+
 func explain(err error) error {
 	var f *tools.Failure
 	switch {
-	case errors.As(err, &f), errors.Is(err, context.Canceled), errors.Is(err, tools.ErrTimeout):
+	case err == nil, errors.As(err, &f), errors.Is(err, context.Canceled), errors.Is(err, tools.ErrTimeout):
 		return err
 	case errors.Is(err, apperr.ErrConflict):
 		return tools.Failf(tools.KindConflict, "%v", err)
@@ -71,10 +133,7 @@ func (n *navigate) Execute(ctx context.Context, c tools.Call) (tools.Result, err
 		return tools.Result{}, explain(err)
 	}
 	defer t.mu.Unlock()
-	if err := t.navigate(ctx, u.String()); err != nil {
-		return tools.Result{}, explain(err)
-	}
-	return tools.Text(t.render()), nil
+	return t.result(t.navigate(ctx, u.String()), n.b.show(ctx, c, t))
 }
 
 type extract struct{ b *Browser }
@@ -98,10 +157,7 @@ func (x *extract) Execute(ctx context.Context, c tools.Call) (tools.Result, erro
 	}
 	defer t.mu.Unlock()
 	if a.Selector == "" {
-		if err := t.look(ctx); err != nil {
-			return tools.Result{}, explain(err)
-		}
-		return tools.Text(t.render()), nil
+		return t.result(t.look(ctx), x.b.show(ctx, c, t))
 	}
 	selector, _ := json.Marshal(a.Selector)
 	type found struct {
@@ -109,17 +165,14 @@ func (x *extract) Execute(ctx context.Context, c tools.Call) (tools.Result, erro
 		Parts []string `json:"parts"`
 	}
 	out, err := run(ctx, t, actionTime, chromedp.Evaluate[found](fmt.Sprintf("(%s)(%s, %d)", extractJS, selector, maxText)))
-	if err != nil {
-		return tools.Result{}, explain(err)
-	}
-	if out.N == 0 {
-		return tools.Result{}, tools.Failf(tools.KindNotFound, "nothing on the page matches that selector")
+	if err == nil && out.N == 0 {
+		err = tools.Failf(tools.KindNotFound, "nothing on the page matches that selector")
 	}
 	text := strings.Join(out.Parts, "\n---\n")
 	if out.N > len(out.Parts) {
 		text += fmt.Sprintf("\n[%d more matches]", out.N-len(out.Parts))
 	}
-	return tools.Text(text), nil
+	return t.result(err, func() string { return text })
 }
 
 // seen describes an element of the last snapshot for the person who approves the action.
@@ -195,28 +248,31 @@ func (b *Browser) act(ctx context.Context, c tools.Call, ref string, do func(*ta
 	}
 	defer t.mu.Unlock()
 	selector, err := t.use(ctx, ref)
-	if err != nil {
-		return tools.Result{}, explain(err)
+	if err == nil {
+		err = t.change(ctx, func() error { return do(t, selector) })
 	}
-	if err := t.do(ctx, chromedp.Evaluate[chromedp.Void](sameWindow)); err != nil {
-		return tools.Result{}, explain(err)
+	return t.result(err, b.show(ctx, c, t))
+}
+
+// change does something to the page and reads what it became.
+func (t *tab) change(ctx context.Context, do func() error) error {
+	err := t.do(ctx, chromedp.Evaluate[chromedp.Void](sameWindow))
+	if err == nil {
+		err = do()
 	}
-	if err := do(t, selector); err != nil {
-		return tools.Result{}, explain(err)
+	if err == nil {
+		err = t.settle(ctx)
 	}
-	if err := t.settle(ctx); err != nil {
-		return tools.Result{}, explain(err)
+	if err == nil {
+		err = t.look(ctx)
 	}
-	if err := t.look(ctx); err != nil {
-		return tools.Result{}, explain(err)
-	}
-	return tools.Text(t.render()), nil
+	return err
 }
 
 type typing struct{ b *Browser }
 
 func (*typing) Definition() tools.Definition {
-	return definition("browser.type", permissions.Write, "Replace the text of a field of the open page, by its ref, optionally pressing Enter. Never type passwords or other credentials.",
+	return definition("browser.type", permissions.Write, "Replace the text of a field of the open page, by its ref, optionally pressing Enter. Never type passwords or other credentials; browser_login fills the saved ones.",
 		`{"type":"object","additionalProperties":false,"required":["ref","text"],"properties":{"ref":{"type":"string","pattern":"^e[0-9]{1,3}$"},"text":{"type":"string","maxLength":10000},"submit":{"type":"boolean","description":"Press Enter afterwards"}}}`)
 }
 
@@ -245,7 +301,7 @@ func (k *typing) Execute(ctx context.Context, c tools.Call) (tools.Result, error
 	}
 	return k.b.act(ctx, c, a.Ref, func(t *tab, selector string) error {
 		if e, _ := t.find(a.Ref); strings.HasPrefix(e.Kind, "password") {
-			return tools.Failf(tools.KindDenied, "the agent does not fill password fields")
+			return tools.Failf(tools.KindDenied, "password fields are only filled by browser_login, with what the user saved")
 		}
 		text := a.Text
 		if a.Submit {

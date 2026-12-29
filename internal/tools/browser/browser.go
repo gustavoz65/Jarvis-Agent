@@ -22,13 +22,22 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/vault"
 )
+
+// Logins is the vault. A nil one leaves out the tool that uses it.
+type Logins interface {
+	List(ctx context.Context, user uuid.UUID) ([]vault.Login, error)
+	Open(ctx context.Context, user uuid.UUID, name string) (vault.Login, vault.Secret, error)
+}
 
 // Browser owns one Chromium process, started when it is first needed and stopped when idle.
 type Browser struct {
-	path string
-	dial Dial
-	log  *slog.Logger
+	path   string
+	dial   Dial
+	log    *slog.Logger
+	logins Logins
 
 	mu    sync.Mutex
 	proc  *process
@@ -47,10 +56,24 @@ type tab struct {
 	stop context.CancelFunc
 	idle *time.Timer
 
-	mu      sync.Mutex // one action at a time
-	view    view       // what the agent last saw
-	talk    sync.Mutex
-	dialogs []string // messages of the page, guarded by talk
+	mu     sync.Mutex // one action at a time
+	view   view       // what the agent last saw
+	hidden []string   // passwords typed here, which no result may show
+
+	talk      sync.Mutex // guards the rest
+	alerts    []string   // what the page said without waiting for an answer
+	asked     *question
+	questions int
+	interrupt context.CancelFunc // of the action in course
+}
+
+// question is a dialog of the page that waits for an answer. Until it comes, the page is stopped.
+type question struct {
+	id, kind, message string
+}
+
+func (q *question) Error() string {
+	return fmt.Sprintf("the page waits for an answer to the dialog %s (%s): %q; use browser_dialog", q.id, q.kind, q.message)
 }
 
 const (
@@ -65,8 +88,8 @@ const (
 )
 
 // New prepares a browser. path is the Chromium executable; empty looks for an installed one.
-func New(path string, dial Dial, log *slog.Logger) *Browser {
-	return &Browser{path: path, dial: dial, log: log, tabs: map[uuid.UUID]*tab{}}
+func New(path string, dial Dial, logins Logins, log *slog.Logger) *Browser {
+	return &Browser{path: path, dial: dial, logins: logins, log: log, tabs: map[uuid.UUID]*tab{}}
 }
 
 // Close stops Chromium.
@@ -135,8 +158,20 @@ func (b *Browser) start() error {
 
 var errNoPage = apperr.Conflictf("no page is open in this conversation; open one with browser_navigate")
 
-// tab returns the tab of a session, locked. The caller unlocks it.
+// tab returns the tab of a session, locked, unless its page waits for an answer. The caller unlocks it.
 func (b *Browser) tab(session uuid.UUID, create bool) (*tab, error) {
+	t, err := b.any(session, create)
+	if err != nil {
+		return nil, err
+	}
+	if q := t.question(); q != nil {
+		t.mu.Unlock()
+		return nil, tools.Failf(tools.KindConflict, "%v", q)
+	}
+	return t, nil
+}
+
+func (b *Browser) any(session uuid.UUID, create bool) (*tab, error) {
 	b.mu.Lock()
 	t := b.tabs[session]
 	if t != nil && t.ctx.Err() != nil {
@@ -202,28 +237,55 @@ func (b *Browser) drop(session uuid.UUID, t *tab) {
 	}
 }
 
-// onEvent dismisses dialogs, which would block the page forever, and remembers what they said.
+// onEvent closes the dialogs that ask nothing, and hands the others to the agent. A dialog stops the
+// page, so the action in course would wait for it forever.
 func (t *tab) onEvent(ev any) {
 	d, ok := ev.(*page.EventJavascriptDialogOpening)
 	if !ok {
 		return
 	}
-	go func() {
-		if d.Type != page.DialogTypeBeforeunload {
-			t.talk.Lock()
-			t.dialogs = append(t.dialogs, string(d.Type)+": "+clip(d.Message, 300))
-			t.talk.Unlock()
+	t.talk.Lock()
+	defer t.talk.Unlock()
+	if d.Type == page.DialogTypeConfirm || d.Type == page.DialogTypePrompt {
+		t.questions++
+		t.asked = &question{fmt.Sprintf("d%d", t.questions), string(d.Type), clip(d.Message, 500)}
+		if t.interrupt != nil {
+			t.interrupt()
 		}
-		_, _ = chromedp.Call(t.ctx, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{Accept: d.Type == page.DialogTypeBeforeunload || d.Type == page.DialogTypeAlert})
+		return
+	}
+	if d.Type == page.DialogTypeAlert {
+		t.alerts = append(t.alerts, clip(d.Message, 300))
+	}
+	go func() {
+		_, _ = chromedp.Call(t.ctx, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{Accept: true})
 	}()
 }
 
-// run executes an action until it ends, ctx ends or the limit passes. The tab survives in every case.
+func (t *tab) question() *question {
+	t.talk.Lock()
+	defer t.talk.Unlock()
+	return t.asked
+}
+
+// run executes an action until it ends, ctx ends, the limit passes or the page asks something, which
+// is returned as a *question. The tab survives in every case.
 func run[T any](ctx context.Context, t *tab, limit time.Duration, action chromedp.Action[T]) (T, error) {
 	inner, cancel := context.WithTimeout(t.ctx, limit)
 	defer cancel()
 	defer context.AfterFunc(ctx, cancel)()
+	t.talk.Lock()
+	t.interrupt = cancel
+	q := t.asked
+	t.talk.Unlock()
+	if q != nil {
+		var none T
+		return none, q
+	}
 	out, err := chromedp.Run(inner, action)
+	if q := t.question(); q != nil {
+		return out, q
+	}
 	if ctx.Err() != nil {
 		// What was loading would otherwise collide with the next navigation.
 		end, done := context.WithTimeout(t.ctx, 2*time.Second)
@@ -275,12 +337,7 @@ func (t *tab) render() string {
 	v := t.view
 	var b strings.Builder
 	fmt.Fprintf(&b, "URL: %s\nTitle: %s\n", v.URL, v.Title)
-	t.talk.Lock()
-	for _, d := range t.dialogs {
-		fmt.Fprintf(&b, "Dialog closed: %s\n", d)
-	}
-	t.dialogs = nil
-	t.talk.Unlock()
+	b.WriteString(t.said())
 	b.WriteString("\n" + v.Text + "\n")
 	if v.Cut {
 		b.WriteString("[text cut; browser_extract with a selector reads a part of the page]\n")
@@ -301,6 +358,18 @@ func (t *tab) render() string {
 	return b.String()
 }
 
+// said returns the alerts since the last time.
+func (t *tab) said() string {
+	t.talk.Lock()
+	defer t.talk.Unlock()
+	var b strings.Builder
+	for _, a := range t.alerts {
+		fmt.Fprintf(&b, "Alert of the page: %s\n", a)
+	}
+	t.alerts = nil
+	return b.String()
+}
+
 // settle waits for what an action may have started: a navigation or a change of the page. A page that
 // never finishes loading is read as it is.
 func (t *tab) settle(ctx context.Context) error {
@@ -308,10 +377,13 @@ func (t *tab) settle(ctx context.Context) error {
 		if _, err := run(ctx, t, actionTime, chromedp.Sleep(settleStep)); err != nil {
 			return err
 		}
-		// An error here means that the old page is gone and the new one is not there yet.
-		if done, err := run(ctx, t, actionTime, chromedp.Evaluate[bool](`document.readyState === "complete"`)); err == nil && done {
+		done, err := run(ctx, t, actionTime, chromedp.Evaluate[bool](`document.readyState === "complete"`))
+		if err == nil && done {
 			return nil
 		}
+		if q := t.question(); q != nil {
+			return q
+		} // any other error means that the old page is gone and the new one is not there yet
 	}
 	return context.Cause(ctx)
 }

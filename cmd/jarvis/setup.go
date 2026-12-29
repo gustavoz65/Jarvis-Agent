@@ -27,6 +27,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/code"
 	terminalTool "github.com/gustavoz65/jarvis-agent/internal/tools/terminal"
 )
@@ -468,6 +469,9 @@ func (w *wizard) tools(ctx context.Context) error {
 	}
 	browser, err := w.yes(ctx, tr("May it use a browser? Needs Chrome or Chromium installed.", "Ele pode usar um navegador? Precisa do Chrome ou Chromium instalado."), w.set["JARVIS_BROWSER_ENABLED"] == "true")
 	w.set["JARVIS_BROWSER_ENABLED"] = strconv.FormatBool(browser)
+	if w.set[vaultKey] == "" {
+		w.set[vaultKey] = security.NewKey()
+	}
 	return err
 }
 

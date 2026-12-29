@@ -110,6 +110,7 @@ type Tools struct {
 	CodeImage       string // of the docker sandbox
 	BrowserEnabled  bool
 	ChromePath      string
+	VaultKey        Secret // empty keeps the vault closed
 	SkillDirs       []string
 	StateDir        string // files that belong to this host, such as the output of background processes
 	BoardWorkers    int    // cards of a user in progress at once; zero leaves every card to the user
@@ -184,6 +185,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			CodeImage:       r.str("JARVIS_CODE_IMAGE", "python:3.13-slim"),
 			BrowserEnabled:  r.boolean("JARVIS_BROWSER_ENABLED", false),
 			ChromePath:      r.str("JARVIS_CHROME_PATH", ""),
+			VaultKey:        Secret(r.str("JARVIS_VAULT_KEY", "")),
 			SkillDirs:       r.list("JARVIS_SKILL_DIRS"),
 			StateDir:        r.str("JARVIS_STATE_DIR", filepath.Join(os.TempDir(), fmt.Sprintf("jarvis-%d", os.Getuid()))),
 			BoardWorkers:    r.intRange("JARVIS_BOARD_WORKERS", 2, 0, 32),

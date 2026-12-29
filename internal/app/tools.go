@@ -30,7 +30,11 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 	list = append(list, fetch)
 	outside := board.Outside{Sessions: a.Store, Web: fetch}
 	if a.Config.Tools.BrowserEnabled {
-		b := browser.New(a.Config.Tools.ChromePath, security.PublicDialer(10*time.Second).DialContext, a.Log)
+		var logins browser.Logins
+		if a.Vault.Box != nil {
+			logins = a.Vault
+		}
+		b := browser.New(a.Config.Tools.ChromePath, security.PublicDialer(10*time.Second).DialContext, logins, a.Log)
 		a.onClose(b.Close)
 		list = append(list, b.Tools()...)
 	}

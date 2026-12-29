@@ -130,7 +130,7 @@ func TestBrowser(t *testing.T) {
 		}
 		return security.PublicDialer(time.Second).DialContext(ctx, network, address)
 	}
-	b := New(path, dial, slog.New(slog.DiscardHandler))
+	b := New(path, dial, nil, slog.New(slog.DiscardHandler))
 	defer b.Close()
 	u := newUser(t, b)
 
@@ -150,7 +150,7 @@ func TestBrowser(t *testing.T) {
 	if out := u.must("browser.click", map[string]any{"ref": buy}); !strings.Contains(out, "In the cart") {
 		t.Errorf("after the click: %s", out)
 	}
-	if out := u.must("browser.click", map[string]any{"ref": ref(t, page, "Greet")}); !strings.Contains(out, "alert: hello from the page") {
+	if out := u.must("browser.click", map[string]any{"ref": ref(t, page, "Greet")}); !strings.Contains(out, "Alert of the page: hello from the page") {
 		t.Errorf("the dialog was not reported: %s", out)
 	}
 	if out := u.must("browser.extract", map[string]any{"selector": "#stock"}); out != "In the cart" {
@@ -233,7 +233,7 @@ func TestBrowserCannotReachPrivateAddresses(t *testing.T) {
 			return new(net.Dialer).DialContext(ctx, network, outside.Listener.Addr().String())
 		}
 		return security.PublicDialer(time.Second).DialContext(ctx, network, address)
-	}, slog.New(slog.DiscardHandler))
+	}, nil, slog.New(slog.DiscardHandler))
 	defer b.Close()
 	u := newUser(t, b)
 	for _, url := range []string{private.URL, "file:///etc/passwd", "chrome://version", "http://169.254.169.254/", "javascript:alert(1)"} {

@@ -26,7 +26,7 @@ type settings struct {
 const inKeychain = "keychain:"
 
 // secrets are the settings that hold a credential.
-var secrets = []string{"DATABASE_URL", "NVIDIA_API_KEY", "OPENAI_COMPAT_API_KEY", "JARVIS_TOKEN"}
+var secrets = []string{"DATABASE_URL", "NVIDIA_API_KEY", "OPENAI_COMPAT_API_KEY", "JARVIS_TOKEN", vaultKey}
 
 // settingsPath is JARVIS_CONFIG, or config.env in the configuration folder of the user.
 func settingsPath(env func(string) (string, bool)) (string, error) {
