@@ -67,6 +67,11 @@ type Call struct {
 	Args      json.RawMessage
 	Principal permissions.Principal
 	Answer    json.RawMessage // what the user answered to a Questioner
+
+	// Use calls another tool of the session on behalf of this one, under the same rules. Nobody can be
+	// asked meanwhile, so what needs approval is denied, unless approved says that the user already
+	// allowed changes. The result is complete. A failure is a *Failure.
+	Use func(ctx context.Context, name string, args json.RawMessage, approved bool) (string, error)
 }
 
 // Bind decodes the arguments into v. They already passed the schema.

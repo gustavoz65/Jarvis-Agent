@@ -5,7 +5,6 @@
 package terminal
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -24,7 +23,6 @@ import (
 const (
 	defaultTimeout = 2 * time.Minute
 	maxTimeout     = 10 * time.Minute
-	keepOutput     = 256 << 10 // from each end
 )
 
 // Run is the terminal tool.
@@ -140,7 +138,7 @@ func (r *Run) Execute(ctx context.Context, c tools.Call) (tools.Result, error) {
 	cmd := exec.CommandContext(cctx, r.shell, "-c", a.Command) //nolint:gosec // judged by policy.go before
 	cmd.Dir = dir
 	cmd.Env = environment(r.dir)
-	var out capture
+	var out tools.Capture
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = 3 * time.Second
 	start := time.Now()
@@ -187,37 +185,4 @@ func environment(home string) []string {
 		}
 	}
 	return env
-}
-
-// capture keeps the start and the end of the output, whatever its size.
-type capture struct {
-	head, tail bytes.Buffer
-	dropped    int
-}
-
-func (c *capture) Write(p []byte) (int, error) {
-	n := len(p)
-	if room := keepOutput - c.head.Len(); room > 0 {
-		k := min(room, len(p))
-		c.head.Write(p[:k])
-		p = p[k:]
-	}
-	c.tail.Write(p)
-	if over := c.tail.Len() - keepOutput; over > keepOutput { // drop in large steps
-		c.tail.Next(over)
-		c.dropped += over
-	}
-	return n, nil
-}
-
-func (c *capture) String() string {
-	tail := c.tail.Bytes()
-	dropped := c.dropped
-	if over := len(tail) - keepOutput; over > 0 {
-		tail, dropped = tail[over:], dropped+over
-	}
-	if dropped == 0 {
-		return c.head.String() + string(tail)
-	}
-	return c.head.String() + fmt.Sprintf("\n[… %d bytes dropped …]\n", dropped) + string(tail)
 }

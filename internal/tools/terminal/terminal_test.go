@@ -155,7 +155,7 @@ func TestExecution(t *testing.T) {
 	if _, err := run(t, r, args{Command: "ls", Dir: "../../.."}); err != nil {
 		t.Errorf("dots should resolve to the workspace itself: %v", err)
 	}
-	if out, _ := run(t, r, args{Command: "echo START; head -c 2000000 /dev/zero | tr '\\0' a; echo END"}); len(out) > 3*keepOutput || !strings.Contains(out, "START") || !strings.HasSuffix(out, "END\n") || !strings.Contains(out, "dropped") {
+	if out, _ := run(t, r, args{Command: "echo START; head -c 2000000 /dev/zero | tr '\\0' a; echo END"}); len(out) > 800_000 || !strings.Contains(out, "START") || !strings.HasSuffix(out, "END\n") || !strings.Contains(out, "dropped") {
 		t.Errorf("long output has %d bytes", len(out))
 	}
 }

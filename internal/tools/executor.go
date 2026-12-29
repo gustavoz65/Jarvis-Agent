@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -58,6 +59,8 @@ type Execution struct {
 	CreatedAt  time.Time       `json:"created_at"`
 	StartedAt  *time.Time      `json:"started_at,omitempty"`
 	FinishedAt *time.Time      `json:"finished_at,omitempty"`
+
+	nested bool
 }
 
 // ExecutionStore persists executions. Every write carries the lease of the run and fails with
@@ -87,7 +90,13 @@ type Request struct {
 	Allowed   []string // tool IDs of the session
 	Principal permissions.Principal
 	Lease     conversation.Lease
+
+	nested   bool // made by another tool
+	approved bool // the user allowed the changes of the tool that makes it
 }
+
+// NestedMark separates the ID of a call from the number of a call made by it.
+const NestedMark = "::"
 
 // Outcome is the answer to a call, ready to enter the transcript.
 type Outcome struct {
@@ -184,14 +193,14 @@ func (x *Executor) run(ctx context.Context, r Request) (Outcome, error) {
 		return x.reject(r, err), nil
 	}
 	exec := Execution{ID: uuid.Must(uuid.NewV7()), RunID: r.Lease.RunID, UserID: r.Principal.UserID, CallID: r.Call.ID,
-		ToolID: e.def.ID, Args: args, ArgsDigest: digest(e.def.ID, args)}
+		ToolID: e.def.ID, Args: args, ArgsDigest: digest(e.def.ID, args), nested: r.nested}
 	if seen {
 		if prev.ArgsDigest != exec.ArgsDigest {
 			return Outcome{}, fmt.Errorf("call %s changed its arguments since it was recorded", r.Call.ID)
 		}
 		exec = prev
 	}
-	call := Call{ID: r.Call.ID, Args: args, Principal: r.Principal}
+	call := Call{ID: r.Call.ID, Args: args, Principal: r.Principal, Use: x.use(r, e)}
 
 	if seen && prev.Status == StatusRunning {
 		if !e.def.Idempotent && !assess(e, call).ReadOnly {
@@ -210,9 +219,12 @@ func (x *Executor) run(ctx context.Context, r Request) (Outcome, error) {
 	if seen { // waiting for approval
 		return x.afterApproval(ctx, r, e, exec, call)
 	}
-	decision, err := x.decide(ctx, e, call)
+	decision, err := x.decide(ctx, e, call, r.approved)
 	if err != nil {
 		return Outcome{}, err
+	}
+	if r.nested && decision.Verdict == permissions.Ask {
+		decision = permissions.Decision{Verdict: permissions.Deny, Reason: "it needs the approval of the user, who cannot be asked in the middle of a script. Call the tool directly"}
 	}
 	switch decision.Verdict {
 	case permissions.Deny:
@@ -234,6 +246,29 @@ func (x *Executor) run(ctx context.Context, r Request) (Outcome, error) {
 	return x.execute(ctx, r.Lease, e, exec, call)
 }
 
+// use makes the calls of a tool to others. Each one is recorded and judged as any other.
+func (x *Executor) use(parent Request, self *entry) func(context.Context, string, json.RawMessage, bool) (string, error) {
+	var made atomic.Int64
+	return func(ctx context.Context, name string, args json.RawMessage, approved bool) (string, error) {
+		if e, err := x.registry.resolve(name, parent.Allowed); parent.nested || (err == nil && e == self) {
+			return "", Failf(KindDenied, "a script cannot start another")
+		}
+		r := parent
+		r.nested, r.approved = true, approved
+		r.Call = llm.ToolCall{ID: fmt.Sprintf("%s%s%d", parent.Call.ID, NestedMark, made.Add(1)), Name: name, Arguments: string(args)}
+		out, err := x.Run(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		if out.Failed() {
+			var body struct{ Error, Output string }
+			_ = json.Unmarshal([]byte(out.Text), &body) // written by describe
+			return "", Failf(out.Kind, "%s", strings.TrimSpace(body.Error+"\n"+body.Output))
+		}
+		return out.Text, nil
+	}
+}
+
 func assess(e *entry, c Call) Assessment {
 	if a, ok := e.tool.(Assessor); ok {
 		return a.Assess(c)
@@ -243,7 +278,7 @@ func assess(e *entry, c Call) Assessment {
 
 func asksUser(e *entry) bool { _, ok := e.tool.(Questioner); return ok }
 
-func (x *Executor) decide(ctx context.Context, e *entry, call Call) (permissions.Decision, error) {
+func (x *Executor) decide(ctx context.Context, e *entry, call Call, approved bool) (permissions.Decision, error) {
 	if asksUser(e) {
 		if !call.Principal.Attended {
 			return permissions.Decision{Verdict: permissions.Deny, Reason: "nobody is present to answer; decide with what you have and state the assumption"}, nil
@@ -253,6 +288,9 @@ func (x *Executor) decide(ctx context.Context, e *entry, call Call) (permissions
 	rule, err := x.store.Rule(ctx, call.Principal.UserID, e.def.ID)
 	if err != nil {
 		return permissions.Decision{}, err
+	}
+	if approved && rule == "" { // as if the user had a rule for it: what always asks still does
+		rule = permissions.Allow
 	}
 	a := assess(e, call)
 	return permissions.Decide(permissions.Request{Principal: call.Principal, Required: e.def.Permissions, Effect: e.def.Effect,
@@ -285,7 +323,7 @@ func (x *Executor) afterApproval(ctx context.Context, r Request, e *entry, exec 
 	switch {
 	case a.Status == permissions.Approved:
 		// The approval answers "ask". Everything else is judged again with today's rules.
-		d, err := x.decide(ctx, e, call)
+		d, err := x.decide(ctx, e, call, false)
 		if err != nil {
 			return Outcome{}, err
 		}
@@ -385,7 +423,11 @@ func (x *Executor) finish(ctx context.Context, lease conversation.Lease, e *entr
 	if err := x.store.FinishExecution(wctx, lease, exec); err != nil {
 		return Outcome{}, err
 	}
-	return x.outcome(exec), nil
+	out := x.outcome(exec)
+	if exec.nested && failure == nil { // for a program, not for the model
+		out.Text = text
+	}
+	return out, nil
 }
 
 func (x *Executor) outcome(e Execution) Outcome {

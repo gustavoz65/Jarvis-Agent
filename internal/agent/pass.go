@@ -113,6 +113,9 @@ func (p *pass) load(ctx context.Context) error {
 	})
 	p.recorded, p.callIDs = map[string]bool{}, map[string]bool{}
 	for _, x := range executions {
+		if strings.Contains(x.CallID, tools.NestedMark) {
+			continue // made by a script, not by the model
+		}
 		p.callIDs[x.CallID] = true
 		p.recorded[x.CallID] = x.FinishedAt != nil
 		if x.FinishedAt != nil {
@@ -337,7 +340,7 @@ func (p *pass) notice(text string) conversation.Message {
 // numbering on each answer, and the ID is the key that prevents a call from running twice.
 func (p *pass) normalise(calls []llm.ToolCall) []llm.ToolCall {
 	for i, c := range calls {
-		if c.ID == "" || p.callIDs[c.ID] {
+		if c.ID == "" || p.callIDs[c.ID] || strings.Contains(c.ID, tools.NestedMark) {
 			calls[i].ID = "call_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:24]
 		}
 		p.callIDs[calls[i].ID] = true

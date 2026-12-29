@@ -187,7 +187,8 @@ func (*read) Definition() tools.Definition {
 		Parameters: `{"type":"object","additionalProperties":false,"required":["path"],"properties":{
 			"path":{"type":"string","description":"Path relative to the workspace"},
 			"offset":{"type":"integer","minimum":1,"description":"First line, from 1"},
-			"limit":{"type":"integer","minimum":1,"maximum":2000,"description":"Lines to read; default 500"}}}`}
+			"limit":{"type":"integer","minimum":1,"maximum":2000,"description":"Lines to read; default 500"},
+			"raw":{"type":"boolean","description":"The whole file as it is, for scripts"}}}`}
 }
 
 func (*read) Scope(c tools.Call) tools.Scope { return tools.Scope{Reads: []string{scopeOf(c)}} }
@@ -202,6 +203,7 @@ func (t *read) Execute(_ context.Context, c tools.Call) (tools.Result, error) {
 	var a struct {
 		pathArgs
 		Offset, Limit int
+		Raw           bool
 	}
 	if err := c.Bind(&a); err != nil {
 		return tools.Result{}, err
@@ -213,6 +215,9 @@ func (t *read) Execute(_ context.Context, c tools.Call) (tools.Result, error) {
 	b, _, err := t.w.load(p)
 	if err != nil {
 		return tools.Result{}, err
+	}
+	if a.Raw {
+		return tools.Text(string(b)), nil
 	}
 	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
 	from := max(a.Offset, 1)
