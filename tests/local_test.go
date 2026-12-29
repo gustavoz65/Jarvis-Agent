@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -23,7 +24,8 @@ func TestOneMachine(t *testing.T) {
 	})
 	home := t.TempDir()
 	config, workspace := filepath.Join(home, "settings", "config.env"), filepath.Join(home, "files")
-	s := &system{t: t, env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "JARVIS_CONFIG=" + config, "JARVIS_KEYCHAIN=off"}}
+	s := &system{t: t, env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "LOCALAPPDATA=" + home, "SystemRoot=" + os.Getenv("SystemRoot"),
+		"JARVIS_CONFIG=" + config, "JARVIS_KEYCHAIN=off", "JARVIS_LANG=en"}}
 
 	if _, errOut, err := s.try("", "hello"); err == nil || !strings.Contains(errOut, "jarvis setup") {
 		t.Fatalf("without configuration: %v %s", err, errOut)
@@ -38,7 +40,7 @@ func TestOneMachine(t *testing.T) {
 	if !strings.Contains(out, "The model answered") || strings.Contains(out, "test-key") {
 		t.Fatalf("setup: %s", out)
 	}
-	if info, err := os.Stat(config); err != nil || info.Mode().Perm() != fs.FileMode(0o600) {
+	if info, err := os.Stat(config); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != fs.FileMode(0o600) {
 		t.Errorf("settings: %v %v", info, err)
 	}
 

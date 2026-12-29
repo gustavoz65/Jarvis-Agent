@@ -1,0 +1,44 @@
+name: Windows
+
+# The installer and the jarvis command, as a person uses them on Windows.
+on:
+  push:
+    branches: [main]
+    paths: [install.ps1, "cmd/jarvis/**", tests/local_test.go, .github/workflows/windows.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jarvis:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Install with the command of the README
+        shell: powershell
+        run: gh api repos/${{ github.repository }}/contents/install.ps1 -H 'Accept: application/vnd.github.raw' | Out-String | Invoke-Expression
+      - name: A new terminal finds it
+        shell: powershell
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User')
+          jarvis version
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Start PostgreSQL
+        shell: pwsh
+        run: |
+          Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service
+          & "$env:PGBIN\psql" "postgres://postgres:root@localhost:5432/postgres" -c 'SELECT version()'
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Set up and use it
+        shell: pwsh
+        env:
+          JARVIS_TEST_DATABASE_URL: postgres://postgres:root@localhost:5432/postgres?sslmode=disable
+        run: go test -count=1 ./cmd/jarvis ./tests -run "OneMachine|Markdown|Describe|Pick" -v
