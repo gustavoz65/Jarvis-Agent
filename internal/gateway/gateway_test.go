@@ -175,7 +175,17 @@ func TestConfigurationErrors(t *testing.T) {
 	}
 }
 
+type broken struct{ Driver }
+
+// It panics by itself. Go cannot recover from a nil pointer on some processors with Windows, where the
+// report of the exception does not fit on the stack of a goroutine.
+func (broken) Do(context.Context, devices.Action) devices.Report { panic("out of order") }
+
 func TestPanicInADriverIsReported(t *testing.T) {
 	t.Parallel()
-	expect(t, do(context.Background(), nil, devices.Query), devices.Undetermined, devices.Unknown)
+	r := do(t.Context(), broken{}, devices.Query)
+	expect(t, r, devices.Undetermined, devices.Unknown)
+	if !strings.Contains(r.Detail, "out of order") {
+		t.Errorf("the report: %+v", r)
+	}
 }
