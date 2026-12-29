@@ -41,6 +41,8 @@ jarvis -c e a impressora # continua a última conversa
 jarvis board             # o quadro: o que ele faz em segundo plano e o que espera você
 jarvis setup             # muda a configuração
 jarvis rules             # o que ele faz sem perguntar, porque você respondeu "sempre"
+jarvis update            # instala a versão mais nova por cima
+jarvis uninstall         # remove o programa e, se você quiser, tudo o que ele guarda na máquina
 ```
 
 `jarvis setup` começa com uma escolha:

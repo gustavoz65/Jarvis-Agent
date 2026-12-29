@@ -40,6 +40,8 @@ func commands() map[string]command {
 		"vault":        {"[add | remove NAME]", "the logins the agent may use without seeing the password", interruptible(vaultCommand)},
 		"setup":        {"", "configure this machine", setup},
 		"serve":        {"[-addr HOST:PORT]", "run the API and the background work here, until stopped", interruptible(serve)},
+		"update":       {"", "install the newest version over this one", interruptible(update)},
+		"uninstall":    {"", "remove the command, and its data if you want", interruptible(uninstall)},
 		"version":      {"", "show the version", version},
 		"migrate":      {"", "apply pending database migrations", interruptible(migrate)},
 		"user create":  {"-name NAME [-permissions a,b]", "create a user", interruptible(userCreate)},
@@ -66,7 +68,7 @@ func main() {
 	stored, err := loadSettings(os.LookupEnv)
 	if err == nil {
 		portuguese = speaksPortuguese(stored.lookup)
-		if first := append(os.Args, "")[1]; stored.locked != nil && !slices.Contains([]string{"setup", "help", "version"}, first) {
+		if first := append(os.Args, "")[1]; stored.locked != nil && !slices.Contains([]string{"setup", "update", "uninstall", "help", "version"}, first) {
 			err = stored.locked
 		}
 	}

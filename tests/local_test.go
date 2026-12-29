@@ -136,4 +136,51 @@ func TestOneMachine(t *testing.T) {
 	if _, errOut, err := s.try("", "user", "lst"); err == nil || !strings.Contains(errOut, "unknown command") {
 		t.Errorf("mistyped command: %v %s", err, errOut)
 	}
+
+	program := filepath.Join(home, "bin", map[bool]string{true: "jarvis.exe", false: "jarvis"}[runtime.GOOS == "windows"])
+	installed, err := os.ReadFile(filepath.Join(bin, filepath.Base(program)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remove := func(answers string) (string, error) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(program), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		write(t, program, string(installed), 0o700)
+		cmd := exec.CommandContext(t.Context(), program, "uninstall")
+		cmd.Env, cmd.Stdin = append(s.env, "TEMP="+home, "TMP="+home), strings.NewReader(answers)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := remove("2\nno\n"); err == nil || !strings.Contains(out, "nothing was removed") || !strings.Contains(out, "Your files in "+workspace+" stay") {
+		t.Errorf("a removal without the word: %v %s", err, out)
+	}
+	if _, err := os.Stat(program); err != nil {
+		t.Errorf("removed without the word: %v", err)
+	}
+	if out, err := remove("1\n"); err != nil || !strings.Contains(out, "Removed "+program) {
+		t.Errorf("removing the program: %v %s", err, out)
+	}
+	if _, err := os.Stat(config); err != nil {
+		t.Errorf("the settings went with the program: %v", err)
+	}
+	if out, err := remove("2\nerase\n"); err != nil || !strings.Contains(out, "stay in the database at") {
+		t.Errorf("removing everything: %v %s", err, out)
+	}
+	until(t, "the end of the program", func() bool {
+		left, _ := filepath.Glob(filepath.Join(home, "jarvis-removed-*"))
+		_, err := os.Stat(program)
+		return os.IsNotExist(err) && len(left) == 0
+	})
+	var left []string
+	_ = filepath.WalkDir(home, func(path string, d fs.DirEntry, _ error) error {
+		if !d.IsDir() && !strings.HasPrefix(path, workspace) {
+			left = append(left, path)
+		}
+		return nil
+	})
+	if len(left) > 0 {
+		t.Errorf("files that stayed: %q", left)
+	}
 }

@@ -60,6 +60,7 @@ func write(t *testing.T, path, content string, mode os.FileMode) {
 // ghShim stands for the GitHub CLI: it hands out the files of $RELEASE.
 const ghShim = `#!/bin/sh
 [ "$1" = auth ] && { echo token; exit 0; }
+[ "$1 $2" = "api repos/gustavoz65/Jarvis-Agent/contents/install.sh" ] && exec cat "$INSTALLER"
 [ "$1 $2" = "release download" ] || exit 1
 shift 2
 while [ $# -gt 0 ]; do case $1 in --pattern) p=$2; shift ;; --dir) d=$2; shift ;; esac; shift; done
@@ -97,6 +98,14 @@ func TestInstallers(t *testing.T) {
 			}
 			if out, err := exec.CommandContext(t.Context(), filepath.Join(dir, c.program), "version").Output(); err != nil || string(out) != "dev\n" {
 				t.Errorf("installed command: %v %s", err, out)
+			}
+			if name == "install.sh" {
+				script, _ := filepath.Abs("../install.sh")
+				update := exec.CommandContext(t.Context(), filepath.Join(dir, c.program), "update")
+				update.Env = []string{"PATH=" + tools + ":/usr/bin:/bin", "HOME=" + home, "SHELL=/bin/bash", "RELEASE=" + files, "INSTALLER=" + script, "NO_COLOR=1"}
+				if out, err := update.CombinedOutput(); err != nil || !strings.Contains(string(out), "Installed dev in "+dir) {
+					t.Errorf("update: %v\n%s", err, out)
+				}
 			}
 			if b, _ := os.ReadFile(filepath.Join(home, ".bashrc")); name == "install.sh" && strings.Count(string(b), dir) != 1 {
 				t.Errorf(".bashrc: %s", b)
