@@ -4,7 +4,7 @@ name: Windows
 on:
   push:
     branches: [main]
-    paths: [install.ps1, "cmd/jarvis/**", "internal/tools/**", "internal/security/**", tests/local_test.go, .github/workflows/windows.yml]
+    paths: [install.ps1, "cmd/jarvis/**", "internal/tools/**", "internal/security/**", "internal/gateway/**", "internal/connections/**", tests/local_test.go, .github/workflows/windows.yml]
   workflow_dispatch:
 
 permissions:
