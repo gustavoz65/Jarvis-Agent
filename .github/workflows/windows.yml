@@ -47,4 +47,7 @@ jobs:
         shell: pwsh
         env:
           JARVIS_TEST_DATABASE_URL: postgres://postgres:root@localhost:5432/postgres?sslmode=disable
-        run: go test -count=1 ./cmd/jarvis ./tests -run "OneMachine|Markdown|Describe|Pick|Read|Speaking|Whole|Physical" -v
+        run: |
+          go test -count=1 ./cmd/jarvis
+          if ($LASTEXITCODE) { exit 1 }
+          go test -count=1 -run OneMachine -v ./tests
