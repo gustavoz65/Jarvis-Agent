@@ -110,6 +110,7 @@ type Tools struct {
 	ChromePath      string
 	SkillDirs       []string
 	StateDir        string // files that belong to this host, such as the output of background processes
+	BoardWorkers    int    // cards of a user in progress at once; zero leaves every card to the user
 }
 
 // Worker configures background processing.
@@ -181,6 +182,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			ChromePath:      r.str("JARVIS_CHROME_PATH", ""),
 			SkillDirs:       r.list("JARVIS_SKILL_DIRS"),
 			StateDir:        r.str("JARVIS_STATE_DIR", filepath.Join(os.TempDir(), fmt.Sprintf("jarvis-%d", os.Getuid()))),
+			BoardWorkers:    r.intRange("JARVIS_BOARD_WORKERS", 2, 0, 32),
 		},
 		Worker: Worker{
 			Embedded:    r.boolean("JARVIS_EMBEDDED_WORKER", false),

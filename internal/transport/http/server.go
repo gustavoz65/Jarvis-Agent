@@ -16,6 +16,7 @@ import (
 
 	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/board"
 	"github.com/gustavoz65/jarvis-agent/internal/devices"
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
@@ -112,6 +113,18 @@ var autonomyRoutes = []route{
 	{"DELETE /v1/skills/{id}", api.OpRetireSkill, decode[api.ByID], encode(204)},
 }
 
+var boardRoutes = []route{
+	{"POST /v1/cards", api.OpCreateCard, decode[board.Request], encode(201)},
+	{"GET /v1/cards", api.OpListCards, decode[api.CardQuery], encode(200)},
+	{"GET /v1/cards/{card}", api.OpGetCard, decode[api.ByCard], encode(200)},
+	{"POST /v1/cards/{card}", api.OpActOnCard, decode[api.CardActionRequest], encode(200)},
+	{"POST /v1/cards/{card}/comments", api.OpCommentCard, decode[api.CardCommentRequest], encode(204)},
+	{"PUT /v1/cards/{card}/waits-for/{parent}", api.OpLinkCard, decode[api.CardLinkRequest], encode(200)},
+	{"DELETE /v1/cards/{card}/waits-for/{parent}", api.OpUnlinkCard, decode[api.CardLinkRequest], encode(200)},
+	{"POST /v1/cards/{card}/files", api.OpAttachFile, decode[api.CardFileRequest], encode(201)},
+	{"GET /v1/cards/{card}/files/{file}", api.OpGetCardFile, decode[api.CardFileQuery], encode(200)},
+}
+
 var deviceRoutes = []route{
 	{"POST /v1/gateways", api.OpCreateGateway, decode[api.CreateGatewayRequest], encode(201)},
 	{"GET /v1/gateways", api.OpListGateways, decode[api.Empty], encode(200)},
@@ -132,7 +145,7 @@ var gatewayRoutes = []route{
 
 func routes() []route {
 	var all []route
-	for _, group := range [][]route{accountRoutes, conversationRoutes, permissionRoutes, memoryRoutes, autonomyRoutes, deviceRoutes} {
+	for _, group := range [][]route{accountRoutes, conversationRoutes, permissionRoutes, memoryRoutes, autonomyRoutes, boardRoutes, deviceRoutes} {
 		all = append(all, group...)
 	}
 	return all
@@ -218,7 +231,11 @@ func clientIP(r *http.Request, header string) string {
 
 func harden(maxBody int64, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		limit := maxBody
+		if strings.HasPrefix(r.URL.Path, "/v1/cards/") && strings.HasSuffix(r.URL.Path, "/files") {
+			limit = max(limit, board.MaxFile*4/3+4096) // in base64
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")

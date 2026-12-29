@@ -94,10 +94,7 @@ func (s *Store) UserTask(ctx context.Context, user, id uuid.UUID) (tasks.Task, e
 
 // CancelTask stops a task. A running one stops at its next heartbeat.
 func (s *Store) CancelTask(ctx context.Context, user, id uuid.UUID) (tasks.Task, error) {
-	t, err := one(ctx, s.pool, "task", scanTask, `UPDATE tasks t SET cancel_requested = true,
-			status = CASE WHEN t.status = 'queued' THEN 'cancelled' ELSE t.status END,
-			finished_at = CASE WHEN t.status = 'queued' THEN now() END
-		WHERE t.id = $1 AND t.user_id = $2 AND t.status IN ('queued', 'running') RETURNING `+taskCols, id, user)
+	t, err := cancelTask(ctx, s.pool, user, id)
 	if !errors.Is(err, apperr.ErrNotFound) {
 		return t, err
 	}
@@ -105,6 +102,14 @@ func (s *Store) CancelTask(ctx context.Context, user, id uuid.UUID) (tasks.Task,
 		return t, err
 	}
 	return t, apperr.Conflictf("the task already ended as %s", t.Status)
+}
+
+// cancelTask finds nothing when the task is over.
+func cancelTask(ctx context.Context, q querier, user, id uuid.UUID) (tasks.Task, error) {
+	return one(ctx, q, "task", scanTask, `UPDATE tasks t SET cancel_requested = true,
+			status = CASE WHEN t.status = 'queued' THEN 'cancelled' ELSE t.status END,
+			finished_at = CASE WHEN t.status = 'queued' THEN now() END
+		WHERE t.id = $1 AND t.user_id = $2 AND t.status IN ('queued', 'running') RETURNING `+taskCols, id, user)
 }
 
 const scheduleCols = `s.id, s.user_id, s.name, s.prompt, s.spec, s.timezone, s.tools, s.enabled, s.next_run_at, s.last_run_at, s.note, s.created_at`

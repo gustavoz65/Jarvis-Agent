@@ -14,6 +14,7 @@ import (
 
 	"github.com/gustavoz65/jarvis-agent/internal/agent"
 	"github.com/gustavoz65/jarvis-agent/internal/api"
+	"github.com/gustavoz65/jarvis-agent/internal/board"
 	"github.com/gustavoz65/jarvis-agent/internal/config"
 	"github.com/gustavoz65/jarvis-agent/internal/contextwindow"
 	"github.com/gustavoz65/jarvis-agent/internal/conversation"
@@ -50,6 +51,7 @@ type App struct {
 	Service  *api.Service
 
 	Schedules *scheduler.Service
+	Board     *board.Service
 
 	closers []func()
 }
@@ -113,6 +115,7 @@ func (a *App) build(ctx context.Context) error {
 	a.Skills = skills.NewService(a.Store, library)
 	a.Devices = &devices.Service{Store: a.Store}
 	a.Schedules = &scheduler.Service{Store: a.Store, Log: a.Log, Now: time.Now}
+	a.Board = &board.Service{Store: a.Store, Log: a.Log, MaxRunning: cfg.Tools.BoardWorkers}
 	registry := tools.NewRegistry() // filled below: delegation needs the engine, which needs the registry
 	prompt := &agent.PromptBuilder{Name: cfg.Agent.Name, Now: time.Now, Sections: []agent.PromptSection{a.memorySection, a.skillSection}}
 	sessions := &agent.SessionFactory{Registry: registry, Prompt: prompt}
@@ -132,10 +135,10 @@ func (a *App) build(ctx context.Context) error {
 	a.Runner = agent.NewRunner(engine, inlineRuns)
 	prompter := &tasks.Prompter{Queue: a.Store, Runs: a.Store, Sessions: sessions, Engine: engine, MaxIterations: cfg.Agent.MaxIterations, TokenBudget: cfg.Agent.TokenBudget}
 	a.Tasks = &tasks.Worker{Store: a.Store, Owner: me, Lease: cfg.Worker.Lease, Log: a.Log, Metrics: metrics,
-		Handlers: map[string]tasks.Handler{tasks.KindPrompt: prompter.Handle}}
+		Handlers: map[string]tasks.Handler{tasks.KindPrompt: prompter.Handle, board.KindCard: (&board.Worker{Board: a.Board, Users: a.Store, Prompter: prompter}).Handle}}
 	a.Service = api.New(api.Deps{
 		Accounts: a.Store, Conversations: a.Store, Permissions: a.Store, Memory: a.Memory,
-		Tasks: a.Store, Schedules: a.Schedules, Skills: a.Skills, Devices: a.Devices, Sessions: sessions, Runner: a.Runner, Broker: broker,
+		Tasks: a.Store, Schedules: a.Schedules, Board: a.Board, Skills: a.Skills, Devices: a.Devices, Sessions: sessions, Runner: a.Runner, Broker: broker,
 		Limits: api.Limits{MaxIterations: cfg.Agent.MaxIterations, TokenBudget: cfg.Agent.TokenBudget},
 		Log:    a.Log, Metrics: metrics, Limiter: api.NewLimiter(cfg.HTTP.RequestsPerMin),
 	})

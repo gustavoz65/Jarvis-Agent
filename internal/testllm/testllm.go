@@ -72,6 +72,7 @@ type Call struct {
 type Reply struct {
 	Text  string
 	Calls []Call
+	Fail  bool // answer with an error instead
 }
 
 // Say answers with text.
@@ -112,6 +113,10 @@ func New(t testing.TB, think func(Request) Reply) *Server {
 		n := len(s.seen)
 		s.mu.Unlock()
 		reply := think(req)
+		if reply.Fail {
+			http.Error(w, `{"error":{"message":"the model is broken"}}`, http.StatusBadRequest)
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		send := func(delta map[string]any, finish any) {
 			b, _ := json.Marshal(map[string]any{"id": "x", "choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}})

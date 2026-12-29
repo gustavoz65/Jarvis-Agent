@@ -14,6 +14,7 @@ func (a *App) Work(ctx context.Context) {
 	wg.Go(func() { a.Runner.Work(ctx, w.Concurrency, w.Poll) })
 	wg.Go(func() { a.Tasks.Work(ctx, w.Concurrency, w.Poll) })
 	wg.Go(func() { a.every(ctx, max(w.Poll, time.Second), "schedules", a.tick) })
+	wg.Go(func() { a.every(ctx, max(w.Poll, time.Second), "board", a.dispatch) })
 	wg.Go(func() { a.every(ctx, 15*time.Second, "expire approvals", a.expireApprovals) })
 	wg.Go(func() { a.every(ctx, 10*time.Second, "settle device commands", a.Devices.Sweep) })
 	wg.Go(func() { a.every(ctx, 10*time.Second, "embed memories", a.embedMemories) })
@@ -54,6 +55,14 @@ func (a *App) expireApprovals(ctx context.Context) error {
 
 func (a *App) tick(ctx context.Context) error {
 	n, err := a.Schedules.Tick(ctx)
+	if n > 0 {
+		a.Tasks.Wake()
+	}
+	return err
+}
+
+func (a *App) dispatch(ctx context.Context) error {
+	n, err := a.Board.Dispatch(ctx)
 	if n > 0 {
 		a.Tasks.Wake()
 	}

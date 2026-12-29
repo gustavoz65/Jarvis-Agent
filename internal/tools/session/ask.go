@@ -16,6 +16,9 @@ type Ask struct{}
 // AsksUser marks the tool as a question; see tools.Questioner.
 func (Ask) AsksUser() {}
 
+// Available implements tools.Availability: without a person there is nobody to ask.
+func (Ask) Available(_ context.Context, p permissions.Principal) bool { return p.Attended }
+
 // Definition implements tools.Tool.
 func (Ask) Definition() tools.Definition {
 	return tools.Definition{ID: "user.ask", Effect: permissions.Internal, Location: tools.Local, Idempotent: true,

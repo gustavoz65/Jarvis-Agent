@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/gustavoz65/jarvis-agent/internal/board"
 	"github.com/gustavoz65/jarvis-agent/internal/memory"
 	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
 	"github.com/gustavoz65/jarvis-agent/internal/security"
@@ -24,7 +25,9 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 	list = append(list, a.Devices.Tools()...)
 	list = append(list, &scheduler.Tool{Service: a.Schedules})
 	list = append(list, extra...)
-	list = append(list, web.NewFetch(security.PublicTransport(10*time.Second)))
+	fetch := web.NewFetch(security.PublicTransport(10 * time.Second))
+	list = append(list, fetch)
+	outside := board.Outside{Sessions: a.Store, Web: fetch}
 	if a.Config.Tools.BrowserEnabled {
 		b := browser.New(a.Config.Tools.ChromePath, security.PublicDialer(10*time.Second).DialContext, a.Log)
 		a.onClose(b.Close)
@@ -37,6 +40,7 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 		}
 		a.onClose(func() { _ = ws.Close() })
 		list = append(list, ws.Tools()...)
+		outside.Files = ws
 		if a.Config.Tools.TerminalEnabled {
 			processes, err := terminal.NewProcesses(filepath.Join(a.Config.Tools.StateDir, "processes"))
 			if err != nil {
@@ -50,5 +54,6 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 			list = append(list, t.Tools()...)
 		}
 	}
+	list = append(list, a.Board.Tools(outside)...)
 	return r.Register(list...)
 }

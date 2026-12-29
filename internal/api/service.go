@@ -9,6 +9,7 @@ import (
 
 	"github.com/gustavoz65/jarvis-agent/internal/agent"
 	"github.com/gustavoz65/jarvis-agent/internal/apperr"
+	"github.com/gustavoz65/jarvis-agent/internal/board"
 	"github.com/gustavoz65/jarvis-agent/internal/devices"
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/memory"
@@ -34,6 +35,7 @@ type Deps struct {
 	Memory        *memory.Service
 	Tasks         TaskStore
 	Schedules     *scheduler.Service
+	Board         *board.Service
 	Skills        *skills.Service
 	Devices       *devices.Service
 	Sessions      *agent.SessionFactory
@@ -90,7 +92,7 @@ func (s *Service) accountOperations() map[Operation]binding {
 func (s *Service) Endpoints() Endpoints {
 	out := Endpoints{}
 	for _, group := range []map[Operation]binding{
-		s.accountOperations(), s.conversationOperations(), s.permissionOperations(), s.memoryOperations(), s.autonomyOperations(), s.deviceOperations(),
+		s.accountOperations(), s.conversationOperations(), s.permissionOperations(), s.memoryOperations(), s.autonomyOperations(), s.boardOperations(), s.deviceOperations(),
 	} {
 		for name, b := range group {
 			out[name] = endpoint.Chain(

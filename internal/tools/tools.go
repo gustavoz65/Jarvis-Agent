@@ -51,6 +51,8 @@ type Definition struct {
 	Idempotent bool
 	// Untrusted tools return third-party content, which is framed as data.
 	Untrusted bool
+	// OnRequest tools are only offered to a session that was created with them by name.
+	OnRequest bool
 	Timeout   time.Duration // default 60s
 	// MaxResultBytes bounds what enters the context; the rest stays readable. Default 50 KB.
 	MaxResultBytes int
