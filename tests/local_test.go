@@ -107,6 +107,10 @@ func TestOneMachine(t *testing.T) {
 	if out := s.cli("turn on the lamp\ny\n/quit\n") + s.cli("", "device"); !lit.Load() || !strings.Contains(out, "device.turn_on") || !strings.Contains(out, "lamp  see if it is on, turn on, turn off") {
 		t.Errorf("the lamp is on: %v\n%s", lit.Load(), out)
 	}
+	if out := s.cli("turn on the lamp\nalways\nthe lamp again\n/quit\n") + s.cli("", "rules") + s.cli("", "rules", "remove", "device.turn_on:lamp") + s.cli("", "rules"); strings.Count(out, "Allow?") != 1 ||
+		!strings.Contains(out, "device.turn_on:lamp  runs without asking") || !strings.Contains(out, "No rule.") {
+		t.Errorf("allowed from now on: %s", out)
+	}
 	if out := s.cli("", "what are you for"); !strings.Contains(out, `"lamp": switch`) {
 		t.Errorf("the agent does not know the lamp: %s", out)
 	}

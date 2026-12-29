@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gustavoz65/jarvis-agent/internal/agent"
+	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/app"
 	"github.com/gustavoz65/jarvis-agent/internal/conversation"
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
@@ -77,12 +78,12 @@ func (r *remote) send(ctx context.Context, method, path string, body any) (*http
 		}
 		in = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, r.base+path, in)
+	req, err := http.NewRequestWithContext(ctx, method, r.base+path, in) //nolint:gosec // the server of the user, who also types the path
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+r.token)
-	resp, err := r.http.Do(req)
+	resp, err := r.http.Do(req) //nolint:gosec // as above
 	if err != nil {
 		return nil, err
 	}
@@ -564,7 +565,7 @@ func (c *chatter) cancel(ctx context.Context, f *follower) {
 
 // approve shows each pending action of the run with its exact arguments. Anything but yes denies.
 func (c *chatter) approve(ctx context.Context, run string) error {
-	var pending struct{ Data []permissions.Approval }
+	var pending struct{ Data []api.PendingApproval }
 	if err := c.api.call(ctx, http.MethodGet, "/v1/approvals?status=pending", nil, &pending); err != nil {
 		return err
 	}
@@ -573,13 +574,17 @@ func (c *chatter) approve(ctx context.Context, run string) error {
 			continue
 		}
 		if a.Kind == permissions.QuestionAsked {
-			if err := c.answer(ctx, a); err != nil {
+			if err := c.answer(ctx, a.Approval); err != nil {
 				return err
 			}
 			continue
 		}
 		c.request(a.ToolID, a.Reason, a.Arguments)
-		answer, err := c.ask(ctx, "  "+c.reduce(warn.Render(tr("Allow?", "Permitir?")))+tr(" [y/N, or why not] ", " [s/N, ou diga por que não] "))
+		choices := tr(" [y/N, or why not] ", " [s/N, ou diga por que não] ")
+		if a.Rule != "" {
+			choices = tr(" [y/N/always, or why not] ", " [s/N/sempre, ou diga por que não] ")
+		}
+		answer, err := c.ask(ctx, "  "+c.reduce(warn.Render(tr("Allow?", "Permitir?")))+choices)
 		if err != nil {
 			return err
 		}
@@ -587,6 +592,13 @@ func (c *chatter) approve(ctx context.Context, run string) error {
 		switch no := []string{"", "n", "no", "nao", "não"}; {
 		case isYes(answer):
 			decision["decision"] = "approve"
+		case a.Rule != "" && slices.Contains([]string{"always", "sempre"}, strings.ToLower(answer)):
+			decision["decision"] = "approve"
+			if err := c.api.call(ctx, http.MethodPut, rulePath(a.Rule), map[string]string{"verdict": string(permissions.Allow)}, nil); err != nil {
+				c.printf("  %s\n", c.reduce(warn.Render(printable(err.Error())))) // the action itself is still approved
+				break
+			}
+			c.printf("  %s\n", c.reduce(muted.Render(tr("From now on this one runs without asking. `jarvis rules` undoes it.", "De agora em diante, esta roda sem perguntar. `jarvis rules` desfaz."))))
 		case slices.Contains(no, strings.ToLower(answer)):
 		default:
 			decision["note"] = answer

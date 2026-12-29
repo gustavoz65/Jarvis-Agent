@@ -144,7 +144,7 @@ func (*Search) Definition() tools.Definition {
 }
 
 // Assess implements tools.Assessor.
-func (*Search) Assess(c tools.Call) tools.Assessment {
+func (*Search) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a struct{ Query string }
 	if c.Bind(&a) == nil && security.HasSecret(a.Query) {
 		return tools.Assessment{Verdict: permissions.Deny, Reason: "the search seems to carry a credential"}

@@ -34,7 +34,7 @@ type toolArgs struct {
 }
 
 // Assess implements tools.Assessor: listing changes nothing.
-func (*Tool) Assess(c tools.Call) tools.Assessment {
+func (*Tool) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a toolArgs
 	_ = c.Bind(&a) // validated before
 	return tools.Assessment{ReadOnly: a.Action == "list", Reason: a.Action + " a schedule"}

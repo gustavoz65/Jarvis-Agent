@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 	"github.com/gustavoz65/jarvis-agent/internal/devices"
 	"github.com/gustavoz65/jarvis-agent/internal/gateway"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/testllm"
 )
 
@@ -136,6 +138,25 @@ func TestDevicesFromTheModelToTheGateway(t *testing.T) {
 	if r := seen[len(seen)-1]; !r.Has("computer_power_on") || r.Has("computer_restart") || r.Has("device_turn_on") {
 		t.Error("the tools offered do not match the announced actions")
 	}
+	// "Always" is for this device alone, and does not exist for what always asks.
+	turnOn := "/v1/tools/" + url.PathEscape("computer.power_on:desk") + "/policy"
+	for path, want := range map[string]int{"/v1/tools/computer.shutdown:desk/policy": 400, "/v1/tools/fs.read:x/policy": 404, "/v1/tools/computer.power_on:/policy": 404, turnOn: 200} {
+		c.do("PUT", path, map[string]any{"verdict": "allow"}, want, nil)
+	}
+	if got := say("computer_power_on desk"); !strings.Contains(got, `"observed_state":"on"`) || wakes.Swap(0) != 1 {
+		t.Errorf("with a rule for this device: %s", got)
+	}
+	c.do("PUT", "/v1/tools/computer.power_on/policy", map[string]any{"verdict": "deny"}, 200, nil)
+	if got := say("computer_power_on desk"); !strings.Contains(got, "not allowed") {
+		t.Errorf("forbidden for every device: %s", got)
+	}
+	c.do("DELETE", "/v1/tools/computer.power_on/policy", nil, 204, nil)
+	var rules struct{ Data []permissions.Rule }
+	if c.do("GET", "/v1/policies", nil, 200, &rules); len(rules.Data) != 1 || rules.Data[0].ToolID != "computer.power_on:desk" {
+		t.Errorf("rules %+v", rules.Data)
+	}
+	c.do("DELETE", turnOn, nil, 204, nil)
+
 	// Turning on asks for approval, and shutting down always does.
 	for _, tool := range []string{"computer_power_on", "computer_shutdown"} {
 		s := c.session()
@@ -143,8 +164,11 @@ func TestDevicesFromTheModelToTheGateway(t *testing.T) {
 		if got := status(events); !strings.HasSuffix(got, ":waiting_approval") {
 			t.Fatalf("%s: status %s", tool, got)
 		}
-		var pending struct{ Data []struct{ ID string } }
+		var pending struct{ Data []struct{ ID, Rule string } }
 		c.do("GET", "/v1/approvals?status=pending", nil, 200, &pending)
+		if want := map[string]string{"computer_power_on": "computer.power_on:desk"}[tool]; pending.Data[0].Rule != want {
+			t.Errorf("%s offers the rule %q", tool, pending.Data[0].Rule)
+		}
 		c.do("POST", "/v1/approvals/"+pending.Data[0].ID, map[string]any{"decision": "approve"}, 200, nil)
 	}
 	work(t, a)

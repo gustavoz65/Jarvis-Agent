@@ -143,7 +143,7 @@ func TestBrowser(t *testing.T) {
 	}
 
 	buy := ref(t, page, "Buy")
-	a := u.tools["browser.click"].(tools.Assessor).Assess(u.call("browser.click", map[string]any{"ref": buy}))
+	a := u.tools["browser.click"].(tools.Assessor).Assess(t.Context(), u.call("browser.click", map[string]any{"ref": buy}))
 	if !strings.Contains(a.Reason, `button "Buy" on http://shop.test/`) {
 		t.Errorf("the approval says %q", a.Reason)
 	}
@@ -162,7 +162,7 @@ func TestBrowser(t *testing.T) {
 	if _, err := u.do("browser.type", map[string]any{"ref": ref(t, page, "Your password"), "text": "x"}); kind(err) != tools.KindDenied {
 		t.Errorf("password field: %v", err)
 	}
-	if a := u.tools["browser.type"].(tools.Assessor).Assess(u.call("", map[string]any{"ref": "e1", "text": "ghp_" + strings.Repeat("a1B2", 9)})); a.Verdict != permissions.Deny {
+	if a := u.tools["browser.type"].(tools.Assessor).Assess(t.Context(), u.call("", map[string]any{"ref": "e1", "text": "ghp_" + strings.Repeat("a1B2", 9)})); a.Verdict != permissions.Deny {
 		t.Error("typing a credential was not refused")
 	}
 	if out := u.must("browser.type", map[string]any{"ref": ref(t, page, "Search here"), "text": "old"}); !strings.Contains(out, `= "old"`) {

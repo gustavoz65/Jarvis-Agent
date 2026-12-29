@@ -83,7 +83,7 @@ func TestSearch(t *testing.T) {
 		t.Error("searxng without an address was accepted")
 	}
 	call := tools.Call{Args: json.RawMessage(fmt.Sprintf(`{"query":"who has ghp_%s"}`, strings.Repeat("a1B2", 9)))}
-	if a := (*Search)(nil).Assess(call); a.Verdict != permissions.Deny {
+	if a := (*Search)(nil).Assess(t.Context(), call); a.Verdict != permissions.Deny {
 		t.Error("a credential would be sent to the search service")
 	}
 }

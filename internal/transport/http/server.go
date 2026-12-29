@@ -79,6 +79,7 @@ var conversationRoutes = []route{
 
 var permissionRoutes = []route{
 	{"GET /v1/tools", api.OpListTools, decode[api.Empty], encode(200)},
+	{"GET /v1/policies", api.OpListRules, decode[api.Empty], encode(200)},
 	{"PUT /v1/tools/{id}/policy", api.OpSetToolPolicy, decode[api.ToolPolicyRequest], encode(200)},
 	{"DELETE /v1/tools/{id}/policy", api.OpDropToolPolicy, decode[api.ToolPolicyRequest], encode(204)},
 	{"GET /v1/audit", api.OpAuditLog, decode[api.AuditRequest], encode(200)},

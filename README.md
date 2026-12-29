@@ -40,6 +40,7 @@ jarvis liga o pc         # manda o pedido e sai
 jarvis -c e a impressora # continua a última conversa
 jarvis board             # o quadro: o que ele faz em segundo plano e o que espera você
 jarvis setup             # muda a configuração
+jarvis rules             # o que ele faz sem perguntar, porque você respondeu "sempre"
 ```
 
 `jarvis setup` começa com uma escolha:
@@ -57,7 +58,8 @@ ambiente sempre vale mais que o que foi gravado.
 Nas opções 1 e 2 o agente roda dentro do próprio comando, então agendamentos e tarefas só andam enquanto
 ele está aberto. Em uma máquina que fica ligada, use `jarvis serve`.
 
-Ações que mudam algo aparecem com os argumentos exatos e esperam o seu sim.
+Ações que mudam algo aparecem com os argumentos exatos e esperam o seu sim. Para aparelhos dá para responder
+"sempre": aquela ação, naquele aparelho, deixa de perguntar. Desligar e reiniciar um computador sempre pergunta.
 
 ## Servidor com Docker
 

@@ -103,7 +103,7 @@ func (*Run) Definition() tools.Definition {
 }
 
 // Assess implements tools.Assessor.
-func (r *Run) Assess(c tools.Call) tools.Assessment {
+func (r *Run) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a args
 	if err := c.Bind(&a); err != nil {
 		return tools.Assessment{Verdict: permissions.Deny, Reason: "invalid arguments"}

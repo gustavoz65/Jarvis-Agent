@@ -50,7 +50,7 @@ func (*Fetch) Definition() tools.Definition {
 }
 
 // Assess refuses URLs that carry a credential, a common way to leak one.
-func (*Fetch) Assess(c tools.Call) tools.Assessment {
+func (*Fetch) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a struct{ URL string }
 	if c.Bind(&a) == nil && security.HasSecret(a.URL) {
 		return tools.Assessment{Verdict: permissions.Deny, Reason: "the URL seems to carry a credential"}

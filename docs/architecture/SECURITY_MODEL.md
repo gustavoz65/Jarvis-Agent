@@ -27,7 +27,7 @@ A decisão mais restritiva vence: `deny` > `ask` > `allow`.
 
 1. **Bloqueio fixo.** Comandos catastróficos são negados sempre. Não há configuração que os libere.
 2. **Permissão.** O principal precisa ter todas as permissões da ferramenta.
-3. **Regra do usuário** em `tool_policies`, por ferramenta.
+3. **Regra do usuário** em `tool_policies`, por ferramenta, ou só para aquilo em que ela mexe: `device.turn_on:lamp`. É o que grava quem responde "sempre"; `jarvis rules` mostra e desfaz.
 4. **Padrão por efeito:** `read` e `internal` → allow, `write` e `destructive` → ask.
 5. **Risco dinâmico** só pode endurecer a decisão.
 

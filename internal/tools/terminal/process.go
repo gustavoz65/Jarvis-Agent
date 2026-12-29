@@ -228,7 +228,7 @@ func (*Manage) Definition() tools.Definition {
 
 // Assess implements tools.Assessor. Input can make a shell or a REPL do anything, so a person sees it.
 // Stopping what the agent itself started needs nobody.
-func (*Manage) Assess(c tools.Call) tools.Assessment {
+func (*Manage) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a manageArgs
 	if err := c.Bind(&a); err != nil || a.Action == "write" {
 		return tools.Assessment{Verdict: permissions.Ask, Reason: "types into a running process"}

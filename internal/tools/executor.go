@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -203,7 +204,7 @@ func (x *Executor) run(ctx context.Context, r Request) (Outcome, error) {
 	call := Call{ID: r.Call.ID, Args: args, Principal: r.Principal, Use: x.use(r, e)}
 
 	if seen && prev.Status == StatusRunning {
-		if !e.def.Idempotent && !assess(e, call).ReadOnly {
+		if !e.def.Idempotent && !assess(ctx, e, call).ReadOnly {
 			return x.finish(ctx, r.Lease, e, exec, StatusUnknown, "", Failf(KindUnknownOutcome,
 				"the process stopped while this call was running, so it may or may not have taken effect. Check the current state before trying it again"))
 		}
@@ -269,9 +270,9 @@ func (x *Executor) use(parent Request, self *entry) func(context.Context, string
 	}
 }
 
-func assess(e *entry, c Call) Assessment {
+func assess(ctx context.Context, e *entry, c Call) Assessment {
 	if a, ok := e.tool.(Assessor); ok {
-		return a.Assess(c)
+		return a.Assess(ctx, c)
 	}
 	return Assessment{}
 }
@@ -285,16 +286,28 @@ func (x *Executor) decide(ctx context.Context, e *entry, call Call, approved boo
 		}
 		return permissions.Decision{Verdict: permissions.Ask, Reason: "the agent has a question"}, nil
 	}
-	rule, err := x.store.Rule(ctx, call.Principal.UserID, e.def.ID)
+	rule, err := x.standing(ctx, e, call)
 	if err != nil {
 		return permissions.Decision{}, err
 	}
 	if approved && rule == "" { // as if the user had a rule for it: what always asks still does
 		rule = permissions.Allow
 	}
-	a := assess(e, call)
+	a := assess(ctx, e, call)
 	return permissions.Decide(permissions.Request{Principal: call.Principal, Required: e.def.Permissions, Effect: e.def.Effect,
 		Rule: rule, Risk: a.Verdict, RiskFree: a.ReadOnly, Reason: a.Reason}), nil
+}
+
+// standing is the rule the user left for a call. One for what the call acts on counts more than the one
+// of the whole tool, unless that forbids the tool.
+func (x *Executor) standing(ctx context.Context, e *entry, call Call) (permissions.Verdict, error) {
+	rule, err := x.store.Rule(ctx, call.Principal.UserID, e.def.ID)
+	n, ok := e.tool.(Narrower)
+	if err != nil || !ok || rule == permissions.Deny {
+		return rule, err
+	}
+	narrow, err := x.store.Rule(ctx, call.Principal.UserID, narrowRule(e.def.ID, n.Narrow(call)))
+	return cmp.Or(narrow, rule), err
 }
 
 func (x *Executor) ask(ctx context.Context, r Request, e *entry, exec Execution, reason string) error {

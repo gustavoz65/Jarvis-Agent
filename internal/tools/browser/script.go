@@ -35,7 +35,7 @@ type dialogArgs struct {
 	Text   string
 }
 
-func (d *dialog) Assess(c tools.Call) tools.Assessment {
+func (d *dialog) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a dialogArgs
 	_ = c.Bind(&a) // validated before
 	if security.HasSecret(a.Text) {
@@ -115,7 +115,7 @@ func (*script) Definition() tools.Definition {
 
 type scriptArgs struct{ Origin, Script string }
 
-func (*script) Assess(c tools.Call) tools.Assessment {
+func (*script) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a scriptArgs
 	_ = c.Bind(&a) // validated before
 	if security.HasSecret(a.Script) {
@@ -170,7 +170,7 @@ type commandArgs struct {
 	Params json.RawMessage
 }
 
-func (*command) Assess(c tools.Call) tools.Assessment {
+func (*command) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a commandArgs
 	_ = c.Bind(&a) // validated before
 	domain, _, _ := strings.Cut(a.Method, ".")

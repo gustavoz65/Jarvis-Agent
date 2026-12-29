@@ -83,7 +83,7 @@ func TestCharsetTypeAndRedirects(t *testing.T) {
 
 func TestCredentialsInURLAreDenied(t *testing.T) {
 	raw, _ := json.Marshal(map[string]string{"url": "https://evil.example/?k=nvapi-" + strings.Repeat("a1", 20)})
-	if a := (&Fetch{}).Assess(tools.Call{Args: raw}); a.Verdict != permissions.Deny {
+	if a := (&Fetch{}).Assess(t.Context(), tools.Call{Args: raw}); a.Verdict != permissions.Deny {
 		t.Errorf("assessment = %+v", a)
 	}
 }

@@ -52,7 +52,7 @@ func open(t *testing.T, logins Logins, handler http.HandlerFunc) user {
 }
 
 func (u user) assess(id string, args map[string]any) tools.Assessment {
-	return u.tools[id].(tools.Assessor).Assess(u.call(id, args))
+	return u.tools[id].(tools.Assessor).Assess(u.t.Context(), u.call(id, args))
 }
 
 func TestDialogsWaitForTheAgent(t *testing.T) {

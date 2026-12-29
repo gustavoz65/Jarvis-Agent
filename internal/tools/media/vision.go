@@ -62,7 +62,7 @@ func (v *Vision) Definition() tools.Definition {
 type look struct{ Path, URL, Question string }
 
 // Assess implements tools.Assessor.
-func (v *Vision) Assess(c tools.Call) tools.Assessment {
+func (v *Vision) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a look
 	_ = c.Bind(&a) // validated before
 	need, missing := permissions.NetFetch, v.Web == nil

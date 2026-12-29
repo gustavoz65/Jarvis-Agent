@@ -9,11 +9,13 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/apperr"
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
 // Operations of the permission group.
 const (
 	OpListTools      Operation = "list_tools"
+	OpListRules      Operation = "list_rules"
 	OpSetToolPolicy  Operation = "set_tool_policy"
 	OpDropToolPolicy Operation = "drop_tool_policy"
 	OpAuditLog       Operation = "audit_log"
@@ -24,6 +26,7 @@ const (
 func (s *Service) permissionOperations() map[Operation]binding {
 	return map[Operation]binding{
 		OpListTools:      {identity.ScopeAgent, operation(s.listTools)},
+		OpListRules:      {identity.ScopeManage, operation(s.listRules)},
 		OpSetToolPolicy:  {identity.ScopeManage, operation(s.setToolPolicy)},
 		OpDropToolPolicy: {identity.ScopeManage, operation(s.dropToolPolicy)},
 		OpAuditLog:       {identity.ScopeManage, operation(s.auditLog)},
@@ -62,7 +65,7 @@ func (s *Service) listTools(ctx context.Context, c identity.Caller, _ Empty) (Li
 	return list(out, nil)
 }
 
-// ToolPolicyRequest sets the user's standing rule for a tool.
+// ToolPolicyRequest sets the user's standing rule for a tool, or for a part of it: device.turn_on:lamp.
 type ToolPolicyRequest struct {
 	Tool    string `path:"id" json:"-"`
 	Verdict string `json:"verdict"`
@@ -73,14 +76,14 @@ func (s *Service) setToolPolicy(ctx context.Context, c identity.Caller, r ToolPo
 	if err != nil {
 		return permissions.Rule{}, err
 	}
-	d, ok := s.Sessions.Registry.Definition(r.Tool)
+	d, ok := s.Sessions.Registry.ParseRule(r.Tool)
 	if !ok {
 		return permissions.Rule{}, apperr.NotFoundf("there is no tool %q", r.Tool)
 	}
 	if v == permissions.Allow && d.Effect == permissions.Destructive {
 		return permissions.Rule{}, apperr.Invalidf("%s is destructive and always asks", d.ID)
 	}
-	rule := permissions.Rule{ToolID: d.ID, Verdict: v}
+	rule := permissions.Rule{ToolID: r.Tool, Verdict: v}
 	return rule, s.Permissions.SetRule(ctx, c.User.ID, rule)
 }
 
@@ -103,8 +106,26 @@ type ListApprovalsRequest struct {
 	Status string `query:"status" json:"-"`
 }
 
-func (s *Service) listApprovals(ctx context.Context, c identity.Caller, r ListApprovalsRequest) (List[permissions.Approval], error) {
-	return list(s.Permissions.Approvals(ctx, c.User.ID, permissions.ApprovalStatus(r.Status)))
+// PendingApproval adds what the user could decide beyond this one time.
+type PendingApproval struct {
+	permissions.Approval
+	Rule string `json:"rule,omitempty"` // the policy that would allow this same thing from now on
+}
+
+func (s *Service) listApprovals(ctx context.Context, c identity.Caller, r ListApprovalsRequest) (List[PendingApproval], error) {
+	all, err := s.Permissions.Approvals(ctx, c.User.ID, permissions.ApprovalStatus(r.Status))
+	out := make([]PendingApproval, len(all))
+	for i, a := range all {
+		out[i].Approval = a
+		if a.Status == permissions.Pending {
+			out[i].Rule = s.Sessions.Registry.RuleFor(ctx, a.ToolID, tools.Call{Args: a.Arguments, Principal: permissions.Principal{UserID: c.User.ID}})
+		}
+	}
+	return list(out, err)
+}
+
+func (s *Service) listRules(ctx context.Context, c identity.Caller, _ Empty) (List[permissions.Rule], error) {
+	return list(s.Permissions.Rules(ctx, c.User.ID))
 }
 
 // DecideApprovalRequest answers an approval.

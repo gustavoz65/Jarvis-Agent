@@ -191,7 +191,7 @@ func TestToolsOverAWorkspace(t *testing.T) {
 		{true, all, map[string]any{"url": "https://example.com/a.png", "question": "?"}, permissions.Deny}, // there is no Web
 	} {
 		v.Remote = c.remote
-		if got := v.Assess(call(c.perms, c.args)); got.Verdict != c.want {
+		if got := v.Assess(t.Context(), call(c.perms, c.args)); got.Verdict != c.want {
 			t.Errorf("%+v: %+v", c, got)
 		}
 	}

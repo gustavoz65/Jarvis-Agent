@@ -114,7 +114,7 @@ func (*navigate) Definition() tools.Definition {
 		`{"type":"object","additionalProperties":false,"required":["url"],"properties":{"url":{"type":"string","minLength":1,"maxLength":4000}}}`)
 }
 
-func (*navigate) Assess(c tools.Call) tools.Assessment {
+func (*navigate) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a struct{ URL string }
 	if c.Bind(&a) == nil && security.HasSecret(a.URL) {
 		return tools.Assessment{Verdict: permissions.Deny, Reason: "the URL seems to carry a credential"}
@@ -225,7 +225,7 @@ func (*click) Definition() tools.Definition {
 		`{"type":"object","additionalProperties":false,"required":["ref"],"properties":{"ref":{"type":"string","pattern":"^e[0-9]{1,3}$","description":"Such as e12, from the last reading of the page"}}}`)
 }
 
-func (k *click) Assess(c tools.Call) tools.Assessment {
+func (k *click) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a struct{ Ref string }
 	_ = c.Bind(&a) // validated before
 	return tools.Assessment{Reason: "click " + k.b.seen(c, a.Ref)}
@@ -284,7 +284,7 @@ type typingArgs struct {
 	Submit    bool
 }
 
-func (k *typing) Assess(c tools.Call) tools.Assessment {
+func (k *typing) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a typingArgs
 	_ = c.Bind(&a) // validated before
 	if security.HasSecret(a.Text) {

@@ -16,6 +16,7 @@ principal. Interfaces opcionais acrescentam capacidade sem engordar a principal:
 |---|---|
 | `Assessor` | Risco dinâmico a partir dos argumentos (o terminal analisa o comando) |
 | `Scoper` | Recursos lidos e escritos, para o planejador de paralelismo |
+| `Narrower` | Diz em que a chamada mexe (o aparelho), para uma regra permanente valer só para isso |
 | `Questioner` | A chamada é uma pergunta ao usuário: sempre espera a resposta, que chega em `Call.Answer` |
 | `Availability` | A ferramenta só aparece se fizer sentido para o usuário (ex.: ele tem um dispositivo) |
 

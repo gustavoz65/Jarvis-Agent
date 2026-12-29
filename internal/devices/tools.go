@@ -118,6 +118,9 @@ func name(c tools.Call) string {
 	return a.Device
 }
 
+// Narrow implements tools.Narrower: a rule can be for one device.
+func (t *actionTool) Narrow(c tools.Call) string { return name(c) }
+
 func (t *actionTool) Scope(c tools.Call) tools.Scope {
 	r := []string{"device/" + name(c)}
 	if t.effect == permissions.Read {

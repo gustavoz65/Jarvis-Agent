@@ -39,7 +39,7 @@ func (t *tool) Definition() tools.Definition { return t.def }
 
 func (t *tool) Available(_ context.Context, p permissions.Principal) bool { return p.Depth == 0 }
 
-func (t *tool) Assess(c tools.Call) tools.Assessment {
+func (t *tool) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	if t.assess == nil {
 		return tools.Assessment{}
 	}

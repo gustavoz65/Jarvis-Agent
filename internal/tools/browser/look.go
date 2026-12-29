@@ -24,7 +24,7 @@ func (*sight) Definition() tools.Definition {
 }
 
 // Assess implements tools.Assessor.
-func (s *sight) Assess(tools.Call) tools.Assessment {
+func (s *sight) Assess(context.Context, tools.Call) tools.Assessment {
 	if s.b.Eyes.Private() {
 		return tools.Assessment{Verdict: permissions.Ask, Reason: "a picture of the page is sent as it is to the service of the model"}
 	}

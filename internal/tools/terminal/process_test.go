@@ -167,12 +167,12 @@ func TestProcessRisk(t *testing.T) {
 	t.Parallel()
 	m := &Manage{}
 	for args, free := range map[string]bool{`{"action":"list"}`: true, `{"action":"stop","id":"x"}`: true, `{"action":"write","id":"x","data":"rm -rf /"}`: false} {
-		if got := m.Assess(tools.Call{Args: json.RawMessage(args)}); got.ReadOnly != free {
+		if got := m.Assess(t.Context(), tools.Call{Args: json.RawMessage(args)}); got.ReadOnly != free {
 			t.Errorf("%s: %+v", args, got)
 		}
 	}
 	r := &Run{lang: 0}
-	if got := r.Assess(tools.Call{Args: json.RawMessage(`{"command":"ls","background":true}`)}); got.ReadOnly {
+	if got := r.Assess(t.Context(), tools.Call{Args: json.RawMessage(`{"command":"ls","background":true}`)}); got.ReadOnly {
 		t.Error("a background process needs no approval")
 	}
 }

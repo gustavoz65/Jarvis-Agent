@@ -40,7 +40,7 @@ type loginArgs struct {
 	Submit   bool   `json:"submit"`
 }
 
-func (*login) Assess(c tools.Call) tools.Assessment {
+func (*login) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a loginArgs
 	_ = c.Bind(&a) // validated before
 	return tools.Assessment{Reason: fmt.Sprintf("log in with the saved login %q, on the site it was saved for", a.Name)}

@@ -110,7 +110,7 @@ type Tool interface {
 
 // Assessor is implemented by tools whose risk depends on the arguments.
 type Assessor interface {
-	Assess(call Call) Assessment
+	Assess(ctx context.Context, call Call) Assessment
 }
 
 // Assessment is the risk found in the arguments of a call.
@@ -119,6 +119,10 @@ type Assessment struct {
 	ReadOnly bool                // these arguments change nothing
 	Reason   string
 }
+
+// Narrower names what a call acts on, such as a device. The user can then allow that alone from now on,
+// and not everything the tool does.
+type Narrower interface{ Narrow(call Call) string }
 
 // Questioner is implemented by tools whose call is a question to the user. The call waits for the
 // answers, whatever the rules say, and then runs with them in Call.Answer.
@@ -280,6 +284,36 @@ func (r *Registry) For(ctx context.Context, p permissions.Principal, keep func(D
 		}
 	}
 	return out
+}
+
+func narrowRule(tool, what string) string { return tool + ":" + what }
+
+// RuleFor is the rule that would allow a call from now on, and nothing else. It is empty when no rule
+// can: the tool has no narrower part, or such a call always asks.
+func (r *Registry) RuleFor(ctx context.Context, id string, c Call) string {
+	e, ok := r.byID[id]
+	if !ok || e.def.Effect == permissions.Destructive {
+		return ""
+	}
+	n, ok := e.tool.(Narrower)
+	if !ok || assess(ctx, e, c).Verdict != "" {
+		return ""
+	}
+	return narrowRule(id, n.Narrow(c))
+}
+
+// ParseRule returns the tool of a rule, which is for all of the tool or for a part of it.
+func (r *Registry) ParseRule(rule string) (Definition, bool) {
+	id, what, narrow := strings.Cut(rule, ":")
+	e, ok := r.byID[id]
+	if !ok {
+		return Definition{}, false
+	}
+	if narrow {
+		_, ok = e.tool.(Narrower)
+		ok = ok && what != "" && len(what) <= 300
+	}
+	return e.def, ok
 }
 
 // Specs renders tools for the model, in the order of ids. Tools that no longer exist are skipped.
