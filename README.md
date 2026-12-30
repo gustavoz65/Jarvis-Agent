@@ -16,11 +16,12 @@ fora de casa com um ESP32 dentro dela.
 | Usa os programas abertos na tela (Windows) | `jarvis abre o bloco de notas e escreve a lista de compras` |
 | Lê e escreve arquivos, roda comandos e scripts isolados | `jarvis organiza esta pasta por mês` |
 | Busca na web, lê páginas e usa um navegador | `jarvis acha o manual da minha impressora` |
-| Vê imagens, cria imagens e fala as respostas | `jarvis o que tem na foto.jpg?` |
+| Vê e cria imagens | `jarvis o que tem na foto.jpg?` |
+| Ouve pelo microfone e responde em voz alta | Tab na conversa, e falar |
 | Agenda, divide o trabalho e segue sem você | `jarvis todo dia às 8h resume as notícias` |
 | Sabe a hora e o clima da sua cidade | `jarvis bom dia` |
 
-Cada linha depende do que você ligar no `jarvis setup`. Reconhecer voz pelo microfone e integrar com o celular
+Cada linha depende do que você ligar no `jarvis setup`. Chamar pelo nome sem tocar no teclado e usar pelo celular
 ainda não existem.
 
 | Quero saber | Leia |
@@ -85,6 +86,8 @@ Dentro da conversa, `/` mostra os comandos:
 | `/novo` | Começa outra conversa |
 | `/perfil` | Como ele trata você, e a sua cidade |
 | `/voz` | Fala as respostas em voz alta, ou para de falar |
+| `/ouvir` | Abre o [microfone](#falar-com-ele); Tab também abre |
+| `/acesso` | Acesso total: roda as ações sem perguntar, menos as que podem destruir algo; de novo desliga |
 | `/esquecer` | Apaga o que ele lembra e as conversas antigas |
 | `/quadro` | O quadro |
 | `/ferramentas` | O que ele pode usar nesta conversa |
@@ -95,8 +98,25 @@ Dentro da conversa, `/` mostra os comandos:
 | Enter | Envia. Se ele estiver respondendo, a mensagem espera na fila |
 | `\` e Enter | Quebra a linha |
 | ↑ | Traz de volta a mensagem da fila, ou as anteriores |
-| Esc | Interrompe a resposta |
+| Tab | Com a caixa vazia, abre o microfone |
+| Esc | Interrompe a resposta, ou fecha o microfone |
 | Ctrl-C duas vezes | Sai |
+
+### Falar com ele
+
+Aperte Tab e fale. Quando você para, ele escreve o que ouviu, responde, e o microfone abre de novo para a próxima
+pergunta. Ele fecha com Esc, ou depois de dez segundos sem ninguém falar. Enter envia sem esperar a pausa, e começar
+a digitar volta para o teclado.
+
+- **Quem entende a fala:** a [ElevenLabs](https://elevenlabs.io), com a mesma chave da voz (ela precisa da permissão
+  Speech to Text), ou um serviço com a API da OpenAI, como um Whisper no seu computador. O `jarvis setup microfone`
+  escolhe e testa.
+- **O que falta:** no Linux ele grava com o `parec` ou o `arecord`; no macOS, com o `rec` ou o `ffmpeg`, e isso ainda
+  não foi testado em um Mac.
+- **Aprovação continua no teclado:** ninguém confirma uma ação falando.
+
+Com a voz ligada, uma resposta longa vira um resumo de uma ou duas frases na fala; na tela ela aparece inteira. O
+`jarvis setup voz` muda isso.
 
 ### Configurar
 
@@ -114,10 +134,11 @@ Com o Jarvis já configurado, `jarvis setup` testa o que está ligado e mostra u
 O que está configurado
    1 ✓ Banco de dados  nesta máquina, no Docker
    2 ✓ Modelo          NVIDIA · nvidia/nemotron-3-ultra-550b-a55b
-   3 ✓ Arquivos        /home/voce/jarvis
-   4 ✓ Comandos        ligado, com os seus logins do git e do gh
-   5 – Scripts Python  desligado
-   6 ✗ Busca na web    Brave Search
+   3 ✓ Modelo reserva  NVIDIA · z-ai/glm-5.3-flash
+   4 ✓ Arquivos        /home/voce/jarvis
+   5 ✓ Comandos        ligado, com os seus logins do git e do gh
+   6 – Scripts Python  desligado
+   7 ✗ Busca na web    Brave Search
                        o motivo aparece aqui
    ...
 ```
@@ -125,6 +146,12 @@ O que está configurado
 O número de uma parte muda só ela, e o resto fica como está; Enter mantém cada valor gravado. `testar` testa de novo e
 `tudo` passa por todas as perguntas, como na primeira vez. Para ir direto a uma parte: `jarvis setup voz`,
 `jarvis setup modelo`, `jarvis setup busca`. O teste da voz só consulta o serviço, sem falar, então não gasta crédito.
+
+**Modelo reserva:** se o principal falhar, ou passar 45 segundos sem dar sinal, o reserva responde e a conversa avisa.
+
+**Cópia de segurança:** uma vez por dia, memórias, conversas, agendamentos e quadro vão para um arquivo, e ficam os dos
+últimos sete dias. `jarvis setup copia` faz uma agora, muda a pasta e traz uma de volta. Serve também para
+[levar tudo para um servidor](docs/ESP32.md#levar-o-que-ele-já-sabe). O arquivo não tem senha: deixe onde só você abre.
 
 As credenciais vão para o cofre de senhas do sistema (Keychain, Credential Manager ou Secret Service).
 Onde ele não existe, ficam em um arquivo que só o seu usuário lê, e o setup avisa. Uma variável de
@@ -191,6 +218,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Ver imagens | `JARVIS_VISION_MODELS=ollama:qwen3-vl:4b`, ou outro `provedor:modelo` que veja. Serve também para a foto da página no navegador |
 | Criar imagens | `JARVIS_IMAGE_PROVIDER=nvidia` ou `openai`, com `JARVIS_IMAGE_MODEL` |
 | Voz | `/voz` na conversa: ele fala as respostas. A voz é escolhida no `jarvis setup`: uma do computador, ou uma da [Fish Audio](https://fish.audio) ou da [ElevenLabs](https://elevenlabs.io), que recebem o texto das respostas. Com esses serviços, uma frase repetida pode sair do disco, sem nova chamada (até 200 MB). Serve também um serviço com a API da OpenAI (`JARVIS_SPEECH_PROVIDER=openai`) |
+| Microfone | Ligado quando a voz é da ElevenLabs; senão, `jarvis setup microfone` ou `JARVIS_LISTEN_PROVIDER=openai`, com `JARVIS_LISTEN_BASE_URL` |
 | Leitura de páginas, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
 | Programas na tela | Só no Windows: `JARVIS_SCREEN_ENABLED=true` e a permissão `screen:control` no usuário. O `jarvis setup` pergunta |
 | Outros serviços: Home Assistant, GitHub, Notion e o que mais fale MCP | `jarvis connection add`, com o endereço ou o comando que o serviço dá |
@@ -273,6 +301,9 @@ Os endpoints de build.nvidia.com são para prototipagem: leia os termos vigentes
 pessoal ou confidencial. Segredos reconhecíveis e dados como e-mail, telefone, CPF e cartão são
 mascarados antes do envio, mas isso é heurística. Para conversas sensíveis, use um modelo local.
 
+O microfone só abre quando você manda, e a tela mostra enquanto ele está aberto. A gravação vai para o serviço que você
+escolheu e não fica salva neste computador.
+
 A previsão do tempo vem do [Open-Meteo](https://open-meteo.com) (CC BY 4.0), que recebe só o nome da cidade. É grátis
 para uso não comercial. Sem cidade no `/perfil`, a abertura não consulta nada. `JARVIS_WEATHER_URL` aponta para um servidor seu.
 
@@ -292,7 +323,8 @@ Para testar contra o modelo real, que consome a sua cota:
 `JARVIS_LIVE_TEST=1 NVIDIA_API_KEY=... go test -run Live ./internal/llm/nvidia`.
 
 Uma tag `v*` publica os binários que os instaladores baixam, com o firmware do ESP32 dentro (`scripts/firmware.sh` e
-`scripts/release.sh`). `scripts/firmware.sh dev emulator` prepara os testes da placa, que rodam no QEMU.
+`scripts/release.sh`). O firmware só é compilado se mudou: a release traz também o `firmware_*.tar.gz` dele, que a
+seguinte reaproveita. `scripts/firmware.sh dev emulator` prepara os testes da placa, que rodam no QEMU.
 
 Uma ferramenta nova implementa `tools.Tool` e é registrada em `internal/app`; o motor não muda.
 

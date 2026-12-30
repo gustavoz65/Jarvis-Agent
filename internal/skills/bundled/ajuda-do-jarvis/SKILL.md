@@ -20,7 +20,7 @@ Você não roda estes comandos: são do terminal do usuário, fora da conversa.
 | `jarvis` | Abre a conversa |
 | `jarvis liga a luz` | Manda um pedido e sai |
 | `jarvis -c` | Continua a última conversa |
-| `jarvis setup` | Muda modelo, banco, voz, busca, pastas e permissões |
+| `jarvis setup` | Mostra o que funciona, e muda uma parte: modelo, modelo reserva, banco, voz, microfone, busca, pastas, cópia de segurança |
 | `jarvis device add` | Conecta computador, aparelho ou placa ESP32 |
 | `jarvis connection add` | Conecta um serviço que fala MCP: Home Assistant, GitHub, Notion |
 | `jarvis skill` | Lista as skills; as que você propôs, ele aprova ali |
@@ -32,8 +32,9 @@ Você não roda estes comandos: são do terminal do usuário, fora da conversa.
 | `jarvis update` | Instala a versão mais nova. Configuração e memória ficam |
 | `jarvis uninstall` | Remove, e pergunta se apaga os dados |
 
-Na conversa: `/novo`, `/perfil` (tratamento e cidade), `/esquecer`, `/voz`, `/quadro`,
-`/ferramentas`, `/ajuda`, `/sair`. Esc interrompe, ↑ traz de volta a mensagem anterior, `\` e Enter
+Na conversa: `/novo`, `/perfil` (tratamento e cidade), `/esquecer`, `/voz`, `/ouvir` (ou Tab: abre o
+microfone), `/acesso` (não pergunta, menos no que destrói algo), `/quadro`, `/ferramentas`, `/ajuda`,
+`/sair`. Esc interrompe, ↑ traz de volta a mensagem anterior, `\` e Enter
 quebra a linha, Ctrl-C duas vezes sai.
 
 ## "Você consegue…?"
@@ -44,11 +45,11 @@ Olhe suas ferramentas. Se falta uma, ela costuma estar só desligada:
 |---|---|
 | Mexer em arquivos, rodar comandos ou scripts | Pasta de trabalho, terminal, scripts isolados |
 | Buscar na web, usar o navegador | Busca, navegador |
-| Ver ou criar imagem, falar em voz alta | Imagens, voz |
+| Ver ou criar imagem, falar em voz alta, ouvir pelo microfone | Imagens, voz, microfone |
 | Usar programas abertos na tela | Só no Windows |
 
-Ainda não existe: ouvir pelo microfone, gestos, aplicativo de celular, aviso no celular. Diga isso
-sem rodeio.
+Ainda não existe: chamar pelo nome sem tocar no teclado, gestos, aplicativo de celular, aviso no
+celular. Diga isso sem rodeio.
 
 ## Não funciona
 
@@ -56,6 +57,9 @@ sem rodeio.
 - **`jarvis update` não existe**: versão antiga; rodar uma vez o comando de instalar.
 - **Modelo não responde ou demora**: `jarvis setup` testa o modelo. Local, sem placa de vídeo, é
   lento mesmo; um modelo menor ajuda.
+- **O microfone não ouve**: `jarvis setup microfone` testa. No Windows, a permissão fica em Configurações,
+  Privacidade e segurança, Microfone.
+- **Perdeu memórias, ou trocou de computador**: `jarvis setup copia` traz de volta uma cópia dos últimos dias.
 - **Banco não abre em "tudo nesta máquina"**: o Docker está aberto?
 - **Agendamento não rodou**: o Jarvis estava fechado. `jarvis serve`, ou um servidor.
 - **Agendamento foi negado**: a ação pede aprovação e não havia ninguém. Responder "sempre" uma vez,
@@ -72,6 +76,6 @@ Peça a mensagem de erro inteira, sem chaves nem senhas, e a saída de `jarvis v
   o modelo seja local.
 - Senhas e dados reconhecíveis são mascarados antes do envio, mas isso não pega tudo.
 - As chaves ficam no cofre do sistema, ou em um arquivo que só o usuário dele lê.
-- O clima manda só o nome da cidade ao Open-Meteo. A Fish Audio, se ligada, recebe o texto que ela
-  fala.
+- O clima manda só o nome da cidade ao Open-Meteo. A Fish Audio ou a ElevenLabs, se ligada,
+  recebe o texto que ela fala, e o microfone manda a gravação ao serviço que transcreve.
 - `/esquecer` apaga memória e conversas antigas.

@@ -40,6 +40,41 @@ jarvis.exemplo.com {
 
 No seu computador, rode `jarvis setup` (se ele já estiver configurado, responda `tudo`), escolha **3. Servidor** e informe `https://jarvis.exemplo.com` e o token.
 
+### Levar o que ele já sabe
+
+Se você já usa o Jarvis no computador, as memórias e as conversas podem ir junto. Faça isso **antes** de criar o usuário
+e o token: a cópia traz os usuários do computador, e troca os que estiverem lá.
+
+No computador, `jarvis setup copia` faz uma cópia e mostra o arquivo. Mande para a VPS:
+
+```bash
+scp CAMINHO_DA_COPIA usuario@ip-da-vps:Jarvis-Agent/copia.gz
+```
+
+Na VPS, com o `docker compose up` já feito:
+
+```bash
+chmod 644 copia.gz
+```
+
+```bash
+docker compose run --rm -v "$PWD/copia.gz:/copia.gz:ro" --entrypoint jarvis api setup copia
+```
+
+Escolha **Trazer de volta**, depois **Um arquivo de outro lugar**, e informe `/copia.gz`. O seu usuário veio junto, então
+falta só o token:
+
+```bash
+docker compose run --rm --entrypoint jarvis api user list
+```
+
+```bash
+docker compose run --rm --entrypoint jarvis api token issue -user ID_DO_USUARIO
+```
+
+Apague a `copia.gz` da VPS no fim: ela tem tudo, e o `chmod` deixou qualquer usuário de lá ler. Os logins do cofre e as
+conexões só abrem com a chave do computador onde foram gravados; no servidor, adicione de novo.
+
 ## 2. Placa
 
 Serve qualquer placa com ESP32, ESP32-C3 ou ESP32-S3 e 4 MB de flash ou mais. Ligue no USB do seu computador e rode:

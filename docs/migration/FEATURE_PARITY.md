@@ -47,7 +47,8 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | MCP | Ferramentas de terceiros | `tools/mcp/` | — | `internal/connections` | SDK oficial de Go; duas ferramentas fixas | HTTP, programa local e login OAuth contra servidores reais do SDK | ✅ |
 | Execução de código | Python com RPC | `tools/code_execution_tool.py` | Sandbox | `internal/tools/code` | Docker ou bubblewrap | Sem rede, sem arquivos do host, com limites; ferramentas pelas mesmas regras | ✅ |
 | Visão, imagem e fala | Multimodal | `tools/vision_tools.py`, `speech/` | Provedores | `internal/tools/media` | Provedor por configuração; voz do sistema sem serviço | Visão com modelo real e voz real; criação de imagem só contra o formato documentado | ✅ |
-| Vídeo, música, voz ao vivo | Multimodal | `tools/video_generation_tool.py`, `speech/` | Provedores | — | — | — | ⏸ |
+| Ouvir | Falar com o agente | `hermes_cli/voice.py`, `speech/` | Microfone, serviço de transcrição | `internal/tools/media`, `cmd/jarvis/microphone.go` | Captura do sistema, fim da fala achado aqui, transcrição por serviço | Conversa inteira com microfone virtual no Linux, e a captura do Windows no Wine; **falta a ElevenLabs real, um microfone físico e um Mac** | 🟡 |
+| Vídeo, música, voz ao vivo pelo servidor | Multimodal | `tools/video_generation_tool.py`, `speech/` | Provedores | — | — | — | ⏸ |
 
 ## Memória e autonomia
 
@@ -65,6 +66,7 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Agendamentos | Rodar no tempo | `cron/` | Loop | `internal/scheduler` | Avança antes de disparar | Um disparo por slot com vários workers | ✅ |
 | Quadro kanban | Dividir trabalho longo, com dependências e revisão | `tools/kanban_tools.py`, `hermes_cli/kanban_db*.py` | Banco, fila | `internal/board` | Trava por usuário, worker por cartão | Cartão com duas rodadas de revisão, worker que falha, cancelamento no meio | ✅ |
 | Fila de trabalho | Tarefas duráveis | `hermes_cli/kanban_db*.py` | Banco | `internal/tasks` | `SKIP LOCKED` + lease | Worker morto: tarefa recuperada | ✅ |
+| Cópia de segurança | Não perder o que ele sabe | `hermes_cli/backup.py` | Banco | `internal/repository/postgres`, `internal/tasks` | Uma por dia, de um instante só; sete dias | Volta em outro banco, de um PC para o servidor; cópia estragada não muda nada; esquecer apaga também dela | ✅ |
 | Parada de emergência | Pausar trabalho novo | `agent/estop.py` | — | `internal/tasks` | Chave no banco | Worker não pega tarefa nova | ✅ |
 
 ## Integrações

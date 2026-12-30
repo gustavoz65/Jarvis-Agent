@@ -46,10 +46,11 @@ exercita juntos.
 | `internal/llm` | Tipos neutros, porta `Provider`, taxonomia de erros |
 | `internal/llm/openaicompat` | Protocolo chat-completions, SSE, montagem de tool calls |
 | `internal/llm/nvidia`, `internal/llm/ollama` | Ajustes de cada fornecedor |
+| `internal/llm/elevenlabs`, `internal/llm/fish` | Voz, e na ElevenLabs a transcrição |
 | `internal/llm/privacy` | Troca dados pessoais por marcadores antes do envio e os devolve na resposta |
-| `internal/llm/resilient` | Retry, `Retry-After`, fallback e resfriamento de rota |
+| `internal/llm/resilient` | Retry, `Retry-After`, fallback e resfriamento de rota. Com um reserva, um modelo que passa 45 s sem dar sinal é deixado |
 | `internal/tools` | `Tool`, `Registry`, `Executor` |
-| `internal/tools/*` | Ferramentas: arquivos, terminal, web, navegador, tarefas do agente |
+| `internal/tools/*` | Ferramentas: arquivos, terminal, web, navegador, tarefas do agente. `media` tem também o microfone, que não é ferramenta: quem o abre é o usuário |
 | `internal/identity` | Usuários, tokens e escopos |
 | `internal/permissions` | Permissões, política, aprovações e auditoria |
 | `internal/security` | Injeção, redação, conteúdo não confiável, SSRF |

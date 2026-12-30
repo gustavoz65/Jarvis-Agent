@@ -137,6 +137,16 @@ os apaga junto com as conversas.
 Na Fish Audio qualquer pessoa publica vozes, e na ElevenLabs uma voz pode ser a cópia da de alguém. O `jarvis setup`
 mostra o que o serviço diz da voz e só a usa se o usuário confirmar que ela é original ou que o dono permite.
 
+## Microfone
+
+- Só abre por uma ação do usuário (Tab ou `/ouvir`), e a tela mostra enquanto está aberto. Fecha com Esc, depois de dez
+  segundos sem fala, ou se só houver ruído.
+- Nunca fica aberto enquanto ele fala, para não ouvir a si mesmo.
+- O áudio fica só na memória e vai para o serviço escolhido (`JARVIS_LISTEN_PROVIDER`), ou para um da própria máquina.
+- O que foi dito vira uma mensagem comum, nunca um comando do programa: "barra sair" não sai.
+- A voz não é identificada, então qualquer um na sala pode pedir. Por isso aprovações e respostas de `user.ask` são só
+  pelo teclado.
+
 ## Prompt injection
 
 - Resultados marcados `Untrusted` são envolvidos em `<untrusted_tool_result>`.
