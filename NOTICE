@@ -39,4 +39,5 @@ The firmware for the ESP32, which released binaries of jarvis carry, contains th
 
 ESP-IDF lists every notice: https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32/COPYRIGHT.html
 
-Third-party Go modules keep their own licenses, listed by `go-licenses` or in the module cache.
+Third-party Go modules keep their own licenses. The archives of a release have their texts in
+THIRD_PARTY_LICENSES.
