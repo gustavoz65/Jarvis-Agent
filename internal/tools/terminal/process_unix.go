@@ -15,6 +15,14 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
+// supervisor runs $2 with the shell $1 and records how it ended. A second process holds the input open
+// until it is closed on purpose.
+const supervisor = `cd -- "$4" || exit 1
+sleep 2147483647 > "$3/in" & holder=$!; echo $holder > "$3/holder"
+"$1" -c "$2" < "$3/in" > "$3/out" 2>&1; code=$?
+kill $holder 2>/dev/null
+echo $code > "$3/exit.tmp" && mv "$3/exit.tmp" "$3/exit"`
+
 const background = true // whether this system can keep processes running
 
 // launch starts the supervisor as the leader of a new session, so that nothing sent to the agent

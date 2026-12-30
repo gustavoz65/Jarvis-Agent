@@ -55,14 +55,6 @@ type processState struct {
 	Output   int64     `json:"output_bytes"`
 }
 
-// supervisor runs $2 with the shell $1 and records how it ended. A second process holds the input open
-// until it is closed on purpose.
-const supervisor = `cd -- "$4" || exit 1
-sleep 2147483647 > "$3/in" & holder=$!; echo $holder > "$3/holder"
-"$1" -c "$2" < "$3/in" > "$3/out" 2>&1; code=$?
-kill $holder 2>/dev/null
-echo $code > "$3/exit.tmp" && mv "$3/exit.tmp" "$3/exit"`
-
 // NewProcesses keeps its files in dir, which only this user may read.
 func NewProcesses(dir string) (*Processes, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
