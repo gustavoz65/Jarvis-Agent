@@ -27,6 +27,7 @@ import (
 
 	"github.com/gustavoz65/jarvis-agent/internal/app"
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/repository/postgres"
 	"github.com/gustavoz65/jarvis-agent/internal/security"
@@ -356,6 +357,8 @@ func (w *wizard) testModel(ctx context.Context) error {
 	}
 	if err == nil {
 		w.say("%s", tr("The model answered.", "O modelo respondeu."))
+	} else if kind := llm.KindOf(err); kind != "" {
+		return modelProblem(kind, err.Error())
 	}
 	return err
 }

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -31,7 +30,7 @@ func CheckModel(ctx context.Context, cfg config.LLM) error {
 		return nil
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("the model did not answer in %s", checkLimit)
+		return &llm.Error{Provider: p.Name(), Kind: llm.ErrTimeout, Message: "no answer in " + checkLimit.String(), Err: err}
 	}
 	return err
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 	"github.com/gustavoz65/jarvis-agent/internal/tui"
 	"github.com/gustavoz65/jarvis-agent/internal/weather"
 )
@@ -232,6 +233,53 @@ func TestTheOrbTurnsUntilTheFirstMessage(t *testing.T) {
 				close(k.done)
 			})
 		})
+	}
+}
+
+func TestASilentModelIsTold(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		k := newTalk(t, true)
+		f := &follower{screen: k.screen, calls: map[string]startedTool{}}
+		defer f.rest()
+		says := func(want string) {
+			t.Helper()
+			synctest.Wait()
+			if got := k.shown(); !strings.Contains(got, want+"…") {
+				t.Errorf("want %q:\n%s", want, got)
+			}
+		}
+		event := func(data string) {
+			t.Helper()
+			if err := f.read(strings.NewReader(data + "\n\n")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f.think()
+		time.Sleep(patience - time.Second)
+		says("Thinking")
+		time.Sleep(2 * time.Second)
+		says("The model has not answered yet")
+		event("event: reasoning_delta\ndata: {}") // it lives
+		says("Thinking")
+		time.Sleep(patience - time.Second)
+		event("event: reasoning_delta\ndata: {}")
+		time.Sleep(patience - time.Second)
+		says("Thinking")
+		event("event: tool_started\ndata: {\"call\":\"1\",\"tool\":\"fs.read\"}")
+		time.Sleep(2 * patience) // a slow tool is not a silent model
+		if got := k.shown(); strings.Contains(got, "not answered") {
+			t.Errorf("during a tool:\n%s", got)
+		}
+	})
+}
+
+func TestProblemsOfTheModel(t *testing.T) {
+	t.Parallel()
+	for kind, want := range map[llm.ErrorKind]string{llm.ErrTimeout: "did not answer", llm.ErrAuth: "refused the key", llm.ErrModelNotFound: "no access to it", llm.ErrMalformed: "failed"} {
+		if got := modelProblem(kind, "nvidia: HTTP 599").Error(); !strings.Contains(got, want) || !strings.Contains(got, "(nvidia: HTTP 599)") {
+			t.Errorf("%s: %q", kind, got)
+		}
 	}
 }
 

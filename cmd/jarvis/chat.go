@@ -22,6 +22,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/app"
 	"github.com/gustavoz65/jarvis-agent/internal/conversation"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	httptransport "github.com/gustavoz65/jarvis-agent/internal/transport/http"
 )
@@ -148,11 +149,16 @@ type follower struct {
 	state  runEvent
 	answer *markdown
 	calls  map[string]startedTool
-	used   int // tools
+	used   int         // tools
+	quiet  *time.Timer // runs while nothing comes from the model
 }
+
+// patience is how long the model may say nothing until the user is told.
+const patience = 20 * time.Second
 
 func (f *follower) read(body io.Reader) error {
 	return httptransport.ReadEvents(body, func(e httptransport.Event) error {
+		f.heard()
 		if e.ID != "" {
 			f.last = e.ID
 		}
@@ -220,8 +226,20 @@ func (f *follower) finished(call string) {
 }
 
 func (f *follower) think() {
-	if f.answer == nil {
-		f.busy(tr("Thinking", "Pensando"))
+	if f.answer != nil {
+		return
+	}
+	thinking := tr("Thinking", "Pensando")
+	f.busy(thinking)
+	f.heard()
+	f.quiet = time.AfterFunc(patience, func() {
+		f.swap(thinking, tr("The model has not answered yet", "O modelo ainda não respondeu"))
+	})
+}
+
+func (f *follower) heard() {
+	if f.quiet != nil {
+		f.quiet.Stop()
 	}
 }
 
@@ -511,6 +529,7 @@ func (c *chatter) turn(ctx context.Context, message string) error {
 	c.voice.hush() // who talks over it wants to be heard
 	f := &follower{screen: c.screen, calls: map[string]startedTool{}, say: func(m string) { c.voice.say(ctx, m) }}
 	defer f.rest()
+	defer f.heard()
 	started := time.Now()
 	defer f.finished("")
 	f.think()
@@ -560,7 +579,10 @@ func (c *chatter) turn(ctx context.Context, message string) error {
 			f.endMessage()
 			c.sum(ctx, f, time.Since(started))
 			if f.state.Status == conversation.RunFailed {
-				return fmt.Errorf("the run stopped: %s %s", f.state.StopReason, f.state.Error)
+				if kind, ok := strings.CutPrefix(f.state.StopReason, agent.StopProvider+":"); ok {
+					return modelProblem(llm.ErrorKind(kind), f.state.Error)
+				}
+				return fmt.Errorf(tr("the run stopped: %s %s", "a execução parou: %s %s"), f.state.StopReason, f.state.Error)
 			}
 			return nil
 		}
@@ -760,4 +782,31 @@ func pick(q permissions.Question, line string) permissions.Answer {
 		}
 	}
 	return permissions.Answer{Choices: picked}
+}
+
+// modelProblem says what a failure of the model means and what helps. detail is what the service said.
+func modelProblem(kind llm.ErrorKind, detail string) error {
+	text := tr("The model failed.", "O modelo falhou.")
+	switch kind {
+	case llm.ErrTimeout:
+		text = tr("The model did not answer. Its service is probably stuck or full; it is not your message. Try later, or choose another model with `jarvis setup`.",
+			"O modelo não respondeu. O serviço dele deve estar travado ou cheio; não é a sua mensagem. Tente mais tarde ou escolha outro modelo no `jarvis setup`.")
+	case llm.ErrOverloaded, llm.ErrServer:
+		text = tr("The service of the model is full or broken now. Try later, or choose another model with `jarvis setup`.",
+			"O serviço do modelo está cheio ou com defeito agora. Tente mais tarde ou escolha outro modelo no `jarvis setup`.")
+	case llm.ErrRateLimit:
+		text = tr("The service of the model refused: too many requests. Wait a little.", "O serviço do modelo recusou: pedidos demais. Espere um pouco.")
+	case llm.ErrNetwork:
+		text = tr("The service of the model could not be reached. Check the internet, and its address in `jarvis setup`.",
+			"Não deu para chegar ao serviço do modelo. Veja a internet, e o endereço dele no `jarvis setup`.")
+	case llm.ErrAuth:
+		text = tr("The service refused the key, or it gives no access to this model. Change them with `jarvis setup`.",
+			"O serviço não aceitou a chave, ou ela não dá acesso a este modelo. Troque no `jarvis setup`.")
+	case llm.ErrBilling:
+		text = tr("There is no credit left at the service of the model.", "Acabou o crédito no serviço do modelo.")
+	case llm.ErrModelNotFound:
+		text = tr("The service does not have this model, or your account has no access to it. Choose another with `jarvis setup`.",
+			"O serviço não tem este modelo, ou a sua conta não tem acesso a ele. Escolha outro no `jarvis setup`.")
+	}
+	return fmt.Errorf("%s (%s)", text, detail)
 }

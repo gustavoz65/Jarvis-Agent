@@ -126,6 +126,15 @@ func (s *screen) relabel(label string) {
 	}
 }
 
+// swap changes what a spinner says, if it still says from.
+func (s *screen) swap(from, to string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.spins != nil && s.label == from {
+		s.label = to
+	}
+}
+
 func (s *screen) spin(stop chan struct{}) {
 	t := time.NewTicker(frameEach)
 	defer t.Stop()
@@ -194,7 +203,8 @@ func (s *screen) problem(err error) {
 		s.printf(tr("error: %v\n", "erro: %v\n"), err)
 		return
 	}
-	s.printf("  %s %s\n", failed.Render("✗"), printable(err.Error()))
+	text := ansi.Wrap(printable(err.Error()), s.width()-4, "")
+	s.printf("  %s %s\n", failed.Render("✗"), strings.ReplaceAll(text, "\n", "\n    "))
 }
 
 // request shows an action that waits for permission, with every argument in full.
