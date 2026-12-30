@@ -73,6 +73,7 @@ type Effort string
 // Reasoning efforts.
 const (
 	EffortDefault Effort = ""
+	EffortNone    Effort = "none" // answer at once, where the model can
 	EffortLow     Effort = "low"
 	EffortMedium  Effort = "medium"
 	EffortHigh    Effort = "high"

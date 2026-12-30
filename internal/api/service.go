@@ -47,6 +47,7 @@ type Deps struct {
 	Sessions      *agent.SessionFactory
 	Runner        *agent.Runner
 	Broker        *agent.Broker
+	Shortener     Shortener
 	RenewBackups  func(context.Context) error // leaves only a backup of what there is now; nil without backups
 	Limits        Limits
 	Log           *slog.Logger
@@ -82,6 +83,7 @@ const (
 	OpMe               Operation = "me"
 	OpSetPreferences   Operation = "set_preferences"
 	OpWeather          Operation = "weather"
+	OpSpoken           Operation = "spoken"
 	OpEmergencyStatus  Operation = "emergency_status"
 	OpSetEmergencyStop Operation = "set_emergency_stop"
 )
@@ -91,6 +93,7 @@ func (s *Service) accountOperations() map[Operation]binding {
 		OpMe:               {identity.ScopeAgent, operation(s.me)},
 		OpSetPreferences:   {identity.ScopeManage, operation(s.setPreferences)},
 		OpWeather:          {identity.ScopeAgent, operation(s.weather)},
+		OpSpoken:           {identity.ScopeAgent, operation(s.spoken)},
 		OpEmergencyStatus:  {identity.ScopeAgent, operation(s.emergencyStatus)},
 		OpSetEmergencyStop: {identity.ScopeAdmin, operation(s.setEmergencyStop)},
 	}

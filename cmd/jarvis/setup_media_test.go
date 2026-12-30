@@ -69,8 +69,8 @@ func TestVoiceOfAService(t *testing.T) {
 	if set, out := run("y", "2", "the-key", "wrong", "y", page, "n", "n"); set["JARVIS_SPEECH_PROVIDER"] != "" || !strings.Contains(out, "Dora, @ana") || len(said) != 0 {
 		t.Errorf("a voice that may not be used: %v %q\n%s", set, said, out)
 	}
-	set, out := run("y", "2", "the-key", page, "y", "y", "y")
-	if set["JARVIS_SPEECH_PROVIDER"] != "fish" || set["JARVIS_SPEECH_VOICE"] != id || set[keepSetting] != "200" || set[speakSetting] != "true" || set["JARVIS_SPEECH_MODEL"] != "" || len(said) != 1 {
+	set, out := run("y", "2", "the-key", page, "y", "y", "y", "2")
+	if set[speakAllSetting] != "true" || set["JARVIS_SPEECH_PROVIDER"] != "fish" || set["JARVIS_SPEECH_VOICE"] != id || set[keepSetting] != "200" || set[speakSetting] != "true" || set["JARVIS_SPEECH_MODEL"] != "" || len(said) != 1 {
 		t.Errorf("%v %q\n%s", set, said, out)
 	}
 
@@ -82,8 +82,8 @@ func TestVoiceOfAService(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		a.say(t.Context(), "Done.")
-		a.say(t.Context(), "The key is nvapi-"+strings.Repeat("aB3", 20)+".")
+		a.say(t.Context(), "", "Done.")
+		a.say(t.Context(), "", "The key is nvapi-"+strings.Repeat("aB3", 20)+".")
 		a.finish()
 		if err := a.problem(); err != nil {
 			t.Error(err)
@@ -119,7 +119,7 @@ func TestVoiceOfElevenLabs(t *testing.T) {
 	defer srv.Close()
 
 	fish := map[string]string{"JARVIS_SPEECH_PROVIDER": "fish", "JARVIS_SPEECH_VOICE": "of fish", "JARVIS_SPEECH_API_KEY": "of fish", "JARVIS_SPEECH_MODEL": "of fish"}
-	set, out := setUpSpeech(t, srv.URL, fish, "y", "3", "full", "https://elevenlabs.io/app/voice-library?voiceId="+id, "y", "y", "n")
+	set, out := setUpSpeech(t, srv.URL, fish, "y", "3", "full", "https://elevenlabs.io/app/voice-library?voiceId="+id, "y", "y", "n", "")
 	if set["JARVIS_SPEECH_PROVIDER"] != "elevenlabs" || set["JARVIS_SPEECH_VOICE"] != id || set["JARVIS_SPEECH_API_KEY"] != "full" || set["JARVIS_SPEECH_MODEL"] != "" || set[keepSetting] != "" {
 		t.Errorf("%v\n%s", set, out)
 	}
@@ -127,10 +127,10 @@ func TestVoiceOfElevenLabs(t *testing.T) {
 		t.Errorf("it does not tell what the voice is:\n%s", out)
 	}
 	// Enter keeps the service, its key and its voice.
-	if set, out = setUpSpeech(t, srv.URL, set, "y", "", "", "", "y", "y", "n"); set["JARVIS_SPEECH_VOICE"] != id || set["JARVIS_SPEECH_API_KEY"] != "full" {
+	if set, out = setUpSpeech(t, srv.URL, set, "y", "", "", "", "y", "y", "n", ""); set["JARVIS_SPEECH_VOICE"] != id || set["JARVIS_SPEECH_API_KEY"] != "full" {
 		t.Errorf("%v\n%s", set, out)
 	}
-	if set, out = setUpSpeech(t, srv.URL, map[string]string{}, "y", "3", "wrong", id, "y", "y", "speaks", "", "y", "y", "n"); set["JARVIS_SPEECH_API_KEY"] != "speaks" || set["JARVIS_SPEECH_VOICE"] != id || !strings.Contains(out, "no permission for this") {
+	if set, out = setUpSpeech(t, srv.URL, map[string]string{}, "y", "3", "wrong", id, "y", "y", "speaks", "", "y", "y", "n", ""); set["JARVIS_SPEECH_API_KEY"] != "speaks" || set["JARVIS_SPEECH_VOICE"] != id || !strings.Contains(out, "no permission for this") {
 		t.Errorf("%v\n%s", set, out)
 	}
 	if raw, _ := os.ReadFile(heard); string(raw) != "sound\nsound\nsound\n" {

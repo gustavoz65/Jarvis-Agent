@@ -361,7 +361,7 @@ func chat(ctx context.Context, env environment, args []string) error {
 		c.fullAccess = true
 	}
 	if on, _ := env.lookup(speakSetting); on == "true" && c.rich {
-		if c.voice, err = newAloud(env); err != nil {
+		if c.voice, err = c.newVoice(); err != nil {
 			c.problem(err)
 		}
 	}
@@ -443,7 +443,7 @@ func (c *chatter) toggleVoice(ctx context.Context) error {
 		delete(values, speakSetting)
 		c.printf("%s\n", tr("  The voice is off.", "  Voz desligada."))
 	} else {
-		voice, err := newAloud(c.env)
+		voice, err := c.newVoice()
 		if err != nil {
 			return err
 		}
@@ -454,7 +454,7 @@ func (c *chatter) toggleVoice(ctx context.Context) error {
 		} else {
 			c.printf("%s\n", tr("  I will speak the answers. /voice turns it off; the audio is not stored.", "  Vou falar as respostas. /voz desliga; o áudio não fica salvo."))
 		}
-		c.voice.say(ctx, tr("Hello. I am Jarvis.", "Olá. Eu sou o Jarvis."))
+		c.voice.say(ctx, "", tr("Hello. I am Jarvis.", "Olá. Eu sou o Jarvis."))
 	}
 	c.showStatus(0)
 	err := c.env.settings.locked // then the choice is only for this conversation
@@ -574,7 +574,7 @@ func (c *chatter) turn(ctx context.Context, message string) error {
 		c.session = s.ID.String()
 	}
 	c.voice.hush() // who talks over it wants to be heard
-	f := &follower{screen: c.screen, calls: map[string]startedTool{}, say: func(m string) { c.voice.say(ctx, m) }}
+	f := &follower{screen: c.screen, calls: map[string]startedTool{}, say: func(m string) { c.voice.say(ctx, message, m) }}
 	defer f.rest()
 	defer f.heard()
 	started := time.Now()

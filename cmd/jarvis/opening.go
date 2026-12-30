@@ -222,7 +222,7 @@ func (c *chatter) welcome(ctx context.Context, version string, h hello) {
 		}
 	}()
 	if h.at == "" {
-		c.voice.say(ctx, line+" "+question)
+		c.voice.say(ctx, "", line+" "+question)
 		return
 	}
 	go func() {
@@ -234,7 +234,7 @@ func (c *chatter) welcome(ctx context.Context, version string, h hello) {
 			found = sky(r)
 		}
 		t.locked(func() { air, known = found, false })
-		c.voice.say(ctx, strings.Join([]string{line, found, question}, " "))
+		c.voice.say(ctx, "", strings.Join([]string{line, found, question}, " "))
 	}()
 }
 

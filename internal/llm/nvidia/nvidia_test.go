@@ -2,6 +2,7 @@ package nvidia
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"testing"
@@ -42,6 +43,13 @@ func TestAdjust(t *testing.T) {
 	adjust(llm.Request{}, &b)
 	if b.Effort != "high" || b.MaxTokens != defaultMaxTokens || b.Messages[0].Name != "" {
 		t.Errorf("body = %+v", b)
+	}
+	for model, want := range map[string]string{"moonshotai/kimi-k3.1-pro": "low <nil>", "nvidia/nemotron-3-ultra-550b-a55b": " false", "z-ai/glm-5.3-flash": " false", "other/model": " <nil>"} {
+		b := openaicompat.Body{Model: model, Effort: "none"}
+		adjust(llm.Request{}, &b)
+		if got := fmt.Sprint(b.Effort, " ", b.Template["enable_thinking"]); got != want {
+			t.Errorf("%s without thinking: %q, not %q", model, got, want)
+		}
 	}
 	b = openaicompat.Body{Model: "other/model", Effort: "medium", MaxTokens: 5}
 	adjust(llm.Request{}, &b)

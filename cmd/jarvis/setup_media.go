@@ -26,7 +26,7 @@ func (w *wizard) media(ctx context.Context) error {
 		return err
 	}
 	if !yes {
-		for _, name := range []string{"JARVIS_VISION_MODELS", "JARVIS_IMAGE_PROVIDER", "JARVIS_IMAGE_MODEL", "JARVIS_SPEECH_PROVIDER", "JARVIS_SPEECH_VOICE", "JARVIS_SPEECH_API_KEY", keepSetting, speakSetting} {
+		for _, name := range []string{"JARVIS_VISION_MODELS", "JARVIS_IMAGE_PROVIDER", "JARVIS_IMAGE_MODEL", "JARVIS_SPEECH_PROVIDER", "JARVIS_SPEECH_VOICE", "JARVIS_SPEECH_API_KEY", keepSetting, speakSetting, speakAllSetting} {
 			delete(w.set, name)
 		}
 		return nil
@@ -77,7 +77,7 @@ func (w *wizard) speech(ctx context.Context) error {
 	delete(w.set, "JARVIS_SPEECH_VOICE")
 	delete(w.set, keepSetting)
 	if choice == "1" {
-		return w.systemVoice(ctx, voice)
+		return inOrder(ctx, func(ctx context.Context) error { return w.systemVoice(ctx, voice) }, w.longAnswers)
 	}
 	if choice != def { // those of another service
 		for _, name := range []string{"JARVIS_SPEECH_MODEL", "JARVIS_SPEECH_BASE_URL", "JARVIS_SPEECH_API_KEY"} {
@@ -85,7 +85,31 @@ func (w *wizard) speech(ctx context.Context) error {
 		}
 	}
 	i, _ := strconv.Atoi(choice)
-	return w.libraryVoice(ctx, services[i-2], voice)
+	return inOrder(ctx, func(ctx context.Context) error { return w.libraryVoice(ctx, services[i-2], voice) }, w.longAnswers)
+}
+
+// longAnswers asks how much of a long answer is said.
+func (w *wizard) longAnswers(ctx context.Context) error {
+	if w.set["JARVIS_SPEECH_PROVIDER"] == "" { // no voice was chosen
+		return nil
+	}
+	w.say("%s", tr("Of a long answer, what does it say? The screen always has all of it.", "De uma resposta longa, o que ele fala? Na tela ela sempre aparece inteira."))
+	w.options([]string{
+		tr("A summary of one or two sentences. It is heard sooner, and spends less of the credit of the voice.", "Um resumo de uma ou duas frases. Você ouve mais rápido e gasta menos crédito da voz."),
+		tr("All of it.", "Tudo."),
+	})
+	def := "1"
+	if w.set[speakAllSetting] == "true" {
+		def = "2"
+	}
+	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), def, "1", "2")
+	if err != nil {
+		return err
+	}
+	if delete(w.set, speakAllSetting); choice == "2" {
+		w.set[speakAllSetting] = "true"
+	}
+	return nil
 }
 
 const keepSetting = "JARVIS_SPEECH_KEEP_MB"

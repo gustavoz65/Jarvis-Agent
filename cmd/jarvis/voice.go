@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
+	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/app"
 	"github.com/gustavoz65/jarvis-agent/internal/config"
 	"github.com/gustavoz65/jarvis-agent/internal/security"
@@ -18,18 +22,45 @@ import (
 // speakSetting says that the answers are also spoken.
 const speakSetting = "JARVIS_SPEAK"
 
+// speakAllSetting says that long answers are spoken whole, and not as a summary.
+const speakAllSetting = "JARVIS_SPEAK_ALL"
+
+const (
+	longAnswer = 300              // characters; it takes some twenty seconds to say
+	briefText  = 350              // of a summary, or of the beginning when there is none
+	briefLimit = 25 * time.Second // to get one
+)
+
 // aloud speaks the answers while the conversation goes on. The audio is heard and thrown away, unless
 // JARVIS_SPEECH_KEEP_MB says to keep it.
 type aloud struct {
 	voice media.Voice
 	kept  bool // the audio is stored
 	play  func(ctx context.Context, audio []byte) error
+	// brief shortens a long answer. Without it all of it is said.
+	brief func(ctx context.Context, question, answer string) (string, error)
 
-	texts  chan string // nil while nothing is being said
+	texts  chan utterance // nil while nothing is being said
 	cancel context.CancelFunc
 	busy   sync.WaitGroup
 	mu     sync.Mutex
 	failed error
+}
+
+// utterance is an answer to say, and the question it is for.
+type utterance struct{ question, answer string }
+
+// newVoice is the voice of this conversation.
+func (c *chatter) newVoice() (*aloud, error) {
+	a, err := newAloud(c.env)
+	if all, _ := c.env.lookup(speakAllSetting); err == nil && all != "true" {
+		a.brief = func(ctx context.Context, question, answer string) (string, error) {
+			var out api.Spoken
+			err := c.api.callWithin(ctx, briefLimit, http.MethodPost, "/v1/spoken", api.SpokenRequest{Question: question, Answer: answer}, &out)
+			return out.Text, err
+		}
+	}
+	return a, err
 }
 
 func newAloud(env environment) (*aloud, error) {
@@ -67,28 +98,30 @@ func configWithoutDatabase(env environment) (config.Config, error) {
 func said(c config.Config) string { return filepath.Join(c.Tools.StateDir, "said") }
 
 // say queues a message. While one part is heard the next is prepared, so there is no pause between.
-func (a *aloud) say(ctx context.Context, message string) {
+func (a *aloud) say(ctx context.Context, question, message string) {
 	if a == nil {
 		return
 	}
 	if a.texts == nil {
 		ctx, a.cancel = context.WithCancel(context.WithoutCancel(ctx)) // it goes on when the turn ends
-		texts, sounds := make(chan string, 1000), make(chan []byte, 1)
+		texts, sounds := make(chan utterance, 100), make(chan []byte, 1)
 		a.texts = texts
 		a.busy.Go(func() {
 			defer close(sounds)
-			for text := range texts {
-				limited, done := context.WithTimeout(ctx, time.Minute)
-				sound, err := a.voice.Speak(limited, text, "wav")
-				done()
-				if err != nil {
-					a.fail(ctx, err)
-					return
-				}
-				select {
-				case sounds <- sound:
-				case <-ctx.Done():
-					return
+			for u := range texts {
+				for _, text := range a.script(ctx, u) {
+					limited, done := context.WithTimeout(ctx, time.Minute)
+					sound, err := a.voice.Speak(limited, text, "wav")
+					done()
+					if err != nil {
+						a.fail(ctx, err)
+						return
+					}
+					select {
+					case sounds <- sound:
+					case <-ctx.Done():
+						return
+					}
 				}
 			}
 		})
@@ -102,15 +135,35 @@ func (a *aloud) say(ctx context.Context, message string) {
 			}
 		})
 	}
-	for _, part := range parts(spoken(message)) {
-		if security.HasSecret(part) {
-			continue // for neither the room nor the service of the voice
+	select {
+	case a.texts <- utterance{question, message}:
+	default: // nobody listens to a hundred answers
+	}
+}
+
+// script is what is said of an answer. A long one is only read, and its summary is said. So is one with a
+// table, which cannot be said.
+func (a *aloud) script(ctx context.Context, u utterance) []string {
+	text := spoken(u.answer)
+	all := parts(text)
+	if a.brief != nil && (utf8.RuneCountInString(text) > longAnswer || tableRow.MatchString(codeBlock.ReplaceAllString(u.answer, ""))) {
+		if short, err := a.brief(ctx, u.question, u.answer); err == nil && len(parts(spoken(short))) > 0 {
+			all = parts(spoken(short))
 		}
-		select {
-		case a.texts <- part:
-		default: // nobody listens to a thousand sentences
+		all = beginning(all, briefText)
+	}
+	return slices.DeleteFunc(all, security.HasSecret) // for neither the room nor the service of the voice
+}
+
+// beginning is the first sentences of a text, up to limit characters but at least one.
+func beginning(parts []string, limit int) []string {
+	size := 0
+	for i, p := range parts {
+		if size += utf8.RuneCountInString(p); size > limit && i > 0 {
+			return parts[:i]
 		}
 	}
+	return parts
 }
 
 func (a *aloud) fail(ctx context.Context, err error) {

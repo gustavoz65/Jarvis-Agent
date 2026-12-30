@@ -46,8 +46,8 @@ func TestSpeakingGoesOnUntilSomebodyTalks(t *testing.T) {
 		}
 	}}
 	turn, end := context.WithCancel(t.Context())
-	a.say(turn, "One.")
-	a.say(turn, "Two.")
+	a.say(turn, "", "One.")
+	a.say(turn, "", "Two.")
 	end() // the turn is over, and the voice goes on
 	release <- struct{}{}
 	release <- struct{}{}
@@ -55,8 +55,8 @@ func TestSpeakingGoesOnUntilSomebodyTalks(t *testing.T) {
 	if !slices.Equal(heard, []string{"One.", "Two."}) || a.problem() != nil {
 		t.Errorf("heard %q", heard)
 	}
-	a.say(t.Context(), "Three.")
-	a.say(t.Context(), "Four.")
+	a.say(t.Context(), "", "Three.")
+	a.say(t.Context(), "", "Four.")
 	quiet := time.AfterFunc(5*time.Second, func() { panic("hush does not end what is being said") })
 	a.hush()
 	quiet.Stop()
@@ -66,16 +66,54 @@ func TestSpeakingGoesOnUntilSomebodyTalks(t *testing.T) {
 	}
 
 	a.voice = echo{errors.New("no voice")}
-	a.say(t.Context(), "Five.")
-	a.say(t.Context(), "Six.")
+	a.say(t.Context(), "", "Five.")
+	a.say(t.Context(), "", "Six.")
 	a.finish()
 	if err := a.problem(); err == nil || a.problem() != nil {
 		t.Errorf("the problem is told once: %v", err)
 	}
 	var off *aloud
-	off.say(t.Context(), "x")
+	off.say(t.Context(), "", "x")
 	off.finish()
 	off.hush()
+}
+
+// Of a long answer only a summary is said, or its beginning when there is no summary. A short one is said whole.
+func TestLongAnswersAreShort(t *testing.T) {
+	long := strings.Repeat("Uma frase com algum tamanho, que explica mais um pouco do assunto. ", 12)
+	table := "Aqui estão:\n\n| cidade | graus |\n|---|---|\n| Cuiabá | 38 |\n"
+	asked := 0
+	brief := func(answer string, err error) func(context.Context, string, string) (string, error) {
+		return func(_ context.Context, question, given string) (string, error) {
+			if asked++; question != "what?" || given != long && given != table {
+				t.Errorf("it was asked to shorten %q of %q", given, question)
+			}
+			return answer, err
+		}
+	}
+	whole := parts(spoken(long))
+	secret := "A chave é nvapi-" + strings.Repeat("aB3", 20) + "."
+	for name, c := range map[string]struct {
+		brief  func(context.Context, string, string) (string, error)
+		answer string
+		want   []string
+		asked  int
+	}{
+		"short":             {brief("no", nil), "São 22 graus.", []string{"São 22 graus."}, 0},
+		"long":              {brief("**Deu certo**, com 3 avisos.", nil), long, []string{"Deu certo, com 3 avisos."}, 1},
+		"a table":           {brief("Em Cuiabá faz 38 graus.", nil), table, []string{"Em Cuiabá faz 38 graus."}, 1},
+		"no summary":        {brief("", errors.New("no model")), long, whole[:5], 1},
+		"an empty one":      {brief("```\nx\n```", nil), long, whole[:5], 1},
+		"one that is long":  {brief(long, nil), long, whole[:5], 1},
+		"all of it":         {nil, long, whole, 0},
+		"a secret in there": {brief(secret, nil), long, []string{}, 1},
+	} {
+		asked = 0
+		a := &aloud{brief: c.brief}
+		if got := a.script(t.Context(), utterance{"what?", c.answer}); !slices.Equal(got, c.want) || asked != c.asked {
+			t.Errorf("%s: it says %q after asking %d times", name, got, asked)
+		}
+	}
 }
 
 // A formula is said as it reads, not as LaTeX.

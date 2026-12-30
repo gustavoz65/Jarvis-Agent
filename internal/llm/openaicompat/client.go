@@ -81,6 +81,7 @@ type Body struct {
 	Temperature    *float64       `json:"temperature,omitempty"`
 	Stream         bool           `json:"stream"`
 	StreamOptions  map[string]any `json:"stream_options,omitempty"`
+	Template       map[string]any `json:"chat_template_kwargs,omitempty"` // of vLLM and NIM
 }
 
 // Message is the wire form of a message.
@@ -165,6 +166,8 @@ func (c *Client) body(req llm.Request) Body {
 	}
 	if c.o.Dialect.Adjust != nil {
 		c.o.Dialect.Adjust(req, &b)
+	} else if req.Effort == llm.EffortNone {
+		b.Effort = "" // not every server knows it, and one that does not refuses the request
 	}
 	return b
 }

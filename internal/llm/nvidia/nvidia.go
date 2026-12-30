@@ -30,11 +30,18 @@ func adjust(_ llm.Request, b *openaicompat.Body) {
 	}
 	if strings.HasPrefix(b.Model, "moonshotai/") {
 		adjustKimi(b)
+	} else if b.Effort == string(llm.EffortNone) {
+		b.Effort = ""
+		if strings.HasPrefix(b.Model, "nvidia/nemotron-3") || strings.HasPrefix(b.Model, "z-ai/glm") {
+			b.Template = map[string]any{"enable_thinking": false}
+		}
 	}
 }
 
 func adjustKimi(b *openaicompat.Body) {
 	switch llm.Effort(b.Effort) { // Kimi accepts low, high and max
+	case llm.EffortNone:
+		b.Effort = string(llm.EffortLow)
 	case llm.EffortMedium:
 		b.Effort = string(llm.EffortHigh)
 	case llm.EffortDefault, llm.EffortLow, llm.EffortHigh, llm.EffortMax:

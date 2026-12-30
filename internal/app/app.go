@@ -167,8 +167,9 @@ func (a *App) build(ctx context.Context) error {
 	a.Service = api.New(api.Deps{
 		Accounts: a.Store, Conversations: a.Store, Permissions: a.Store, Memory: a.Memory,
 		Tasks: a.Store, Schedules: a.Schedules, Board: a.Board, Vault: a.Vault, Connections: a.Connections, Weather: a.Weather, Skills: a.Skills, Devices: a.Devices, Sessions: sessions, Runner: a.Runner, Broker: broker, RenewBackups: renew,
-		Limits: api.Limits{MaxIterations: cfg.Agent.MaxIterations, TokenBudget: cfg.Agent.TokenBudget},
-		Log:    a.Log, Metrics: metrics, Limiter: api.NewLimiter(cfg.HTTP.RequestsPerMin),
+		Shortener: api.Shortener{Provider: provider, Model: cfg.LLM.SummaryModel},
+		Limits:    api.Limits{MaxIterations: cfg.Agent.MaxIterations, TokenBudget: cfg.Agent.TokenBudget},
+		Log:       a.Log, Metrics: metrics, Limiter: api.NewLimiter(cfg.HTTP.RequestsPerMin),
 	})
 	return nil
 }
