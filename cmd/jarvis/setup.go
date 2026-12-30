@@ -254,13 +254,17 @@ func loopback(host string) bool {
 // services uses a database and a model that run elsewhere.
 func (w *wizard) services(ctx context.Context) error {
 	delete(w.set, "JARVIS_CONTAINERS")
-	return w.here(ctx, w.database, w.model)
+	return w.here(ctx, w.database, func(ctx context.Context) error {
+		return inOrder(ctx, w.keepingReserve(w.model), w.reserveOfService)
+	})
 }
 
 // allLocal keeps the data on this machine, and the processing too when the user wants.
 func (w *wizard) allLocal(ctx context.Context) error {
 	w.set["JARVIS_CONTAINERS"] = databaseContainer
-	return w.here(ctx, w.localDatabase, w.localModel)
+	return w.here(ctx, w.localDatabase, func(ctx context.Context) error {
+		return inOrder(ctx, w.keepingReserve(w.localModel), w.reserveOfService)
+	})
 }
 
 func (w *wizard) here(ctx context.Context, database, model func(context.Context) error) error {
@@ -378,7 +382,7 @@ func (w *wizard) localModel(ctx context.Context) error {
 		}
 		w.set["JARVIS_LLM_MODEL"] = name
 		if err = pullModel(ctx, name, w.interactive()); err == nil {
-			err = w.testModel(ctx)
+			err = w.testModel(ctx, false)
 		}
 		if err == nil || errors.Is(err, errSkipped) {
 			return nil
@@ -391,10 +395,14 @@ func (w *wizard) localModel(ctx context.Context) error {
 var errSkipped = errors.New("skipped")
 
 // testModel sends one short message with the answers so far.
-func (w *wizard) testModel(ctx context.Context) error {
+func (w *wizard) testModel(ctx context.Context, reserve bool) error {
 	cfg, err := localConfig(environment{lookup: w.lookup})
 	if err != nil {
 		return err
+	}
+	route := cfg.LLM.Primary
+	if reserve {
+		route = cfg.LLM.Fallbacks[0]
 	}
 	test, skip := context.WithCancel(ctx)
 	defer skip()
@@ -404,7 +412,7 @@ func (w *wizard) testModel(ctx context.Context) error {
 	slow := time.AfterFunc(8*time.Second, func() {
 		w.relabel(tr("still waiting: a big model may take a minute to start. Ctrl-C skips the test", "ainda esperando: um modelo grande pode levar um minuto para começar. Ctrl-C pula o teste"))
 	})
-	err = app.CheckModel(test, cfg.LLM)
+	err = app.CheckModel(test, cfg.LLM, route)
 	slow.Stop()
 	w.rest()
 	if test.Err() != nil && ctx.Err() == nil {
@@ -492,7 +500,7 @@ func (w *wizard) model(ctx context.Context) error {
 			return err
 		}
 		question := tr("Change the answers?", "Mudar as respostas?")
-		if err = w.testModel(ctx); err == nil {
+		if err = w.testModel(ctx, false); err == nil {
 			return nil
 		} else if errors.Is(err, errSkipped) {
 			question = tr("A model that is slow here is slow in the conversation too. Choose another?", "Um modelo que demora aqui demora também na conversa. Escolher outro?")
@@ -539,12 +547,12 @@ func (w *wizard) folder(ctx context.Context) error {
 	if home, err := os.UserHomeDir(); err == nil && dir == "" {
 		dir = filepath.Join(home, "jarvis")
 	}
-	dir, err := w.text(ctx, tr("Folder where it may read and write files, `none` for no files:", "Pasta onde ele pode ler e escrever arquivos, `none` para nenhuma:"), dir)
+	dir, err := w.text(ctx, tr("Folder where it may read and write files, `none` for no files:", "Pasta onde ele pode ler e escrever arquivos, `nenhuma` para nenhuma:"), dir)
 	if err != nil {
 		return err
 	}
 	delete(w.set, "JARVIS_WORKSPACE")
-	if dir == "none" {
+	if dir == "none" || dir == "nenhuma" {
 		w.set["JARVIS_TERMINAL_ENABLED"], w.set["JARVIS_TERMINAL_LOGINS"] = "false", "false"
 		return nil
 	}

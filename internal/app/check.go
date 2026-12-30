@@ -15,10 +15,10 @@ import (
 // checkLimit is generous because hosted models may have a queue, or be started by the first message.
 const checkLimit = 2 * time.Minute
 
-// CheckModel sends the configured model a word. The first sign of an answer is enough: it proves the
+// CheckModel sends a model a word. The first sign of an answer is enough: it proves the
 // address, the key and the model, and a model that thinks first may take long to finish.
-func CheckModel(ctx context.Context, cfg config.LLM) error {
-	cfg.MaxAttempts, cfg.Fallbacks = 1, nil
+func CheckModel(ctx context.Context, cfg config.LLM, which config.Route) error {
+	cfg.MaxAttempts, cfg.Primary, cfg.Fallbacks = 1, which, nil
 	p, err := newProvider(cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
 		return err

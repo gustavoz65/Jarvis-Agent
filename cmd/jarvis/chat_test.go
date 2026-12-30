@@ -9,6 +9,7 @@ import (
 // What reaches the screen is the answer, however its fragments arrived.
 func TestTheAnswerIsWhole(t *testing.T) {
 	const delta, whole, reset = "event: text_delta\ndata: {\"text\":\"%\"}\n\n", "event: message\ndata: {\"content\":\"%\"}\n\n", "event: stream_reset\ndata: {}\n\n"
+	const other = "event: model_fallback\ndata: {\"text\":\"%\"}\n\n"
 	fill := func(event, text string) string { return strings.Replace(event, "%", text, 1) }
 	for name, c := range map[string]struct{ events, want string }{
 		"all fragments":     {fill(delta, "one ") + fill(delta, "two") + fill(whole, "one two"), "one two\n"},
@@ -19,6 +20,7 @@ func TestTheAnswerIsWhole(t *testing.T) {
 		"two messages":      {fill(delta, "a") + fill(whole, "a") + fill(delta, "b") + fill(whole, "b"), "a\nb\n"},
 		"only calls tools":  {fill(whole, ""), ""},
 		"restarted":         {reset + fill(delta, "x") + reset + fill(delta, "y") + fill(whole, "y"), "x\n[answer restarted]\ny\n"},
+		"the reserve":       {fill(other, "b/c") + fill(other, "b/c") + fill(whole, "y"), "  The main model did not answer; now it is b/c\ny\n"},
 	} {
 		var out bytes.Buffer
 		f := &follower{screen: newScreen(&out), calls: map[string]startedTool{}}

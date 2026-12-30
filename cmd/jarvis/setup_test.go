@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -71,6 +72,55 @@ func TestSetupOfTheModel(t *testing.T) {
 	w, out = answering(map[string]string{"DATABASE_URL": "elsewhere", "JARVIS_CONTAINERS": "jarvis-db,jarvis-ollama,jarvis-search", "NVIDIA_BASE_URL": address, "NVIDIA_API_KEY": "k", "JARVIS_LLM_PROVIDER": "nvidia", "JARVIS_LLM_MODEL": nemotron}, "", "", "", "", "")
 	if err := w.modelAgain(t.Context()); err != nil || w.set["JARVIS_CONTAINERS"] != "jarvis-db,jarvis-search" || w.set["JARVIS_LLM_MODEL"] != nemotron {
 		t.Errorf("only the model: %v\n%s", w.set, out)
+	}
+}
+
+// The reserve is another model, that answered. It goes when it becomes the main one, or when the service changes.
+func TestSetupOfTheReserve(t *testing.T) {
+	const main, first, second = "some/model", "z-ai/glm-5.3-flash", "nvidia/nemotron-3-ultra-550b-a55b"
+	address, asked := models(t, first)
+	stored := func(more ...string) map[string]string {
+		set := map[string]string{"DATABASE_URL": "elsewhere", "NVIDIA_BASE_URL": address, "NVIDIA_API_KEY": "k", "JARVIS_LLM_PROVIDER": "nvidia", "JARVIS_LLM_MODEL": main}
+		for i := 0; i < len(more); i += 2 {
+			set[more[i]] = more[i+1]
+		}
+		return set
+	}
+	for name, tc := range map[string]struct {
+		set     map[string]string
+		answers []string
+		want    string
+		asked   []string
+	}{
+		"the first is gone":        {stored(), []string{"", "", ""}, "nvidia:" + second, []string{first, second}},
+		"the stored one":           {stored(reserveSetting, "nvidia:mine"), []string{""}, "nvidia:mine", []string{"mine"}},
+		"none":                     {stored(reserveSetting, "nvidia:mine"), []string{"none"}, "", nil},
+		"the main one":             {stored(), []string{main, "mine"}, "nvidia:mine", []string{"mine"}},
+		"kept in spite of all":     {stored(), []string{first, "n"}, "nvidia:" + first, []string{first}},
+		"of this machine, refused": {stored("JARVIS_LLM_PROVIDER", "ollama"), []string{""}, "", nil},
+		"of this machine":          {stored("JARVIS_LLM_PROVIDER", "ollama"), []string{"y", "", "mine"}, "nvidia:mine", []string{"mine"}},
+	} {
+		w, out := answering(tc.set, tc.answers...)
+		if err := w.reserve(t.Context()); err != nil {
+			t.Fatalf("%s: %v\n%s", name, err, out)
+		}
+		if got := asked(); w.set[reserveSetting] != tc.want || !slices.Equal(got, tc.asked) {
+			t.Errorf("%s: it stored %q and asked %q\n%s", name, w.set[reserveSetting], got, out)
+		}
+	}
+	for name, tc := range map[string]struct{ provider, model, want string }{
+		"another main":    {"nvidia", "x/y", "nvidia:mine"},
+		"it is the main":  {"nvidia", "mine", ""},
+		"to this machine": {"ollama", "qwen3:8b", ""},
+	} {
+		w, out := answering(stored(reserveSetting, "nvidia:mine"))
+		err := w.keepingReserve(func(context.Context) error {
+			w.set["JARVIS_LLM_PROVIDER"], w.set["JARVIS_LLM_MODEL"] = tc.provider, tc.model
+			return nil
+		})(t.Context())
+		if err != nil || w.set[reserveSetting] != tc.want || strings.Contains(out.String(), "mine is not in reserve") != (tc.want == "") {
+			t.Errorf("%s: %v %q\n%s", name, err, w.set[reserveSetting], out)
+		}
 	}
 }
 

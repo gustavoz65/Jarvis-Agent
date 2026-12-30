@@ -368,11 +368,11 @@ func (w *wizard) vision(ctx context.Context) error {
 		w.say("%s", tr("The pictures go to the service of the model as they are, so it asks you each time.", "As imagens vão para o serviço do modelo como estão, então ele pede a sua permissão a cada vez."))
 	}
 	for {
-		name, err := w.text(ctx, tr("Model that sees pictures, `none` for none:", "Modelo que vê imagens, `none` para nenhum:"), or(suggested(stored, seers[provider], failed), "none"))
+		name, err := w.text(ctx, tr("Model that sees pictures, `none` for none:", "Modelo que vê imagens, `nenhum` para nenhum:"), or(suggested(stored, seers[provider], failed), noName()))
 		if err != nil {
 			return err
 		}
-		if delete(w.set, "JARVIS_VISION_MODELS"); name == "none" || name == "" {
+		if delete(w.set, "JARVIS_VISION_MODELS"); isNoName(name) {
 			return nil
 		}
 		w.set["JARVIS_VISION_MODELS"] = fmt.Sprintf("%s:%s", provider, name)

@@ -40,7 +40,7 @@ func TestPanel(t *testing.T) {
 	defer voices.Close()
 	folder := t.TempDir()
 	stored := map[string]string{
-		"DATABASE_URL": "postgres://ana:the-password@127.0.0.1:1/jarvis", "NVIDIA_BASE_URL": address, "NVIDIA_API_KEY": "k", "JARVIS_LLM_PROVIDER": "nvidia", "JARVIS_LLM_MODEL": "some/model",
+		"DATABASE_URL": "postgres://ana:the-password@127.0.0.1:1/jarvis", "NVIDIA_BASE_URL": address, "NVIDIA_API_KEY": "k", "JARVIS_LLM_PROVIDER": "nvidia", "JARVIS_LLM_MODEL": "some/model", "JARVIS_LLM_FALLBACKS": "nvidia:gone/model",
 		"JARVIS_WORKSPACE": folder, "JARVIS_VISION_MODELS": "nvidia:gone/model", "JARVIS_BROWSER_ENABLED": "false",
 		"JARVIS_SPEECH_PROVIDER": "elevenlabs", "JARVIS_SPEECH_VOICE": "v", "JARVIS_SPEECH_API_KEY": "all", "JARVIS_SPEECH_BASE_URL": voices.URL,
 	}
@@ -59,7 +59,7 @@ func TestPanel(t *testing.T) {
 	if all, err := w.panel(t.Context()); err != nil || all {
 		t.Errorf("%v %v", all, err)
 	}
-	has(out.String(), "✗ Database 127.0.0.1:1", "it did not accept the connection", "✓ Model NVIDIA · some/model", "✓ Files "+folder, "– Commands off", "– Browser off",
+	has(out.String(), "✗ Database 127.0.0.1:1", "it did not accept the connection", "✓ Model NVIDIA · some/model", "✗ Reserve model NVIDIA · gone/model", "✓ Files "+folder, "– Commands off", "– Browser off",
 		"✗ See pictures NVIDIA · gone/model", "your account has no access to it", "✓ Voice ElevenLabs · 38.5k of 40.0k credits left · Dora", "✗ You", "✓ Files "+other)
 	if strings.Contains(out.String(), "the-password") {
 		t.Errorf("it shows the password:\n%s", out)
@@ -88,7 +88,7 @@ func TestPanel(t *testing.T) {
 	has(out.String(), "● Voice ElevenLabs · the key may not read about the voice")
 
 	w, _ = machine(t, stored)
-	if err := w.run(t.Context(), []string{"garden"}); err == nil || !strings.Contains(err.Error(), "database, model, files") {
+	if err := w.run(t.Context(), []string{"garden"}); err == nil || !strings.Contains(err.Error(), "database, model, reserve model, files") {
 		t.Errorf("a part that does not exist: %v", err)
 	}
 }

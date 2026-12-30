@@ -101,11 +101,12 @@ func (w *wizard) parts() []part {
 	}
 	all := []part{
 		{name: tr("Database", "Banco de dados"), words: []string{"database", "banco"}, now: w.databaseNow, check: w.testDatabase, change: w.place},
-		{name: tr("Model", "Modelo"), words: []string{"model", "modelo"}, change: w.modelAgain,
+		{name: tr("Model", "Modelo"), words: []string{"model", "modelo"}, change: w.keepingReserve(w.modelAgain),
 			now: func() (string, bool) {
 				return vendorName(w.value("JARVIS_LLM_PROVIDER")) + " · " + w.value("JARVIS_LLM_MODEL"), w.value("JARVIS_LLM_MODEL") != ""
 			},
-			check: w.awake(modelContainer, w.with(func(ctx context.Context, c config.Config) error { return app.CheckModel(ctx, c.LLM) }))},
+			check: w.awake(modelContainer, w.with(func(ctx context.Context, c config.Config) error { return app.CheckModel(ctx, c.LLM, c.LLM.Primary) }))},
+		{name: tr("Reserve model", "Modelo reserva"), words: []string{"reserve", "reserva"}, now: w.reserveNow, check: w.testReserve, change: w.reserve},
 		{name: tr("Files", "Arquivos"), words: []string{"files", "arquivos", "pasta"}, change: w.folder,
 			now: func() (string, bool) { return w.value("JARVIS_WORKSPACE"), w.value("JARVIS_WORKSPACE") != "" },
 			check: func(context.Context) (string, error) {
