@@ -39,7 +39,7 @@ func update(ctx context.Context, env environment, args []string) error {
 	if len(args) > 0 { // words, as in "jarvis update my calendar"
 		return chat(ctx, env, []string{"-m", "update " + strings.Join(args, " ")})
 	}
-	if newest := newestVersion(ctx); newest != "" && strings.HasPrefix(newest, app.Version) {
+	if sameVersion(app.Version, newestVersion(ctx)) {
 		fmt.Fprintf(env.out, tr("You already have the newest version, %s.\n", "Você já tem a versão mais nova, %s.\n"), app.Version)
 		return nil
 	}
@@ -66,6 +66,12 @@ func update(ctx context.Context, env environment, args []string) error {
 		cmd.Env = append(cmd.Env, "JARVIS_INSTALL_DIR="+filepath.Dir(exe))
 	}
 	return cmd.Run()
+}
+
+// sameVersion compares the whole tag of a release, since v0.1.1 also begins v0.1.10. A program compiled by
+// the installer has the first digits of its commit.
+func sameVersion(installed, newest string) bool {
+	return installed == newest || !strings.HasPrefix(newest, "v") && strings.HasPrefix(newest, installed)
 }
 
 // newestVersion is the tag of the last release, or the last commit while there is none. It is empty
