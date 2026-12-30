@@ -20,7 +20,8 @@ type settings struct {
 	path   string
 	values map[string]string
 	env    func(string) (string, bool)
-	locked error // a credential that the keychain did not return
+	locked error    // a credential that the keychain did not return
+	unread []string // the names of all of those
 }
 
 const inKeychain = "keychain:"
@@ -64,6 +65,7 @@ func loadSettings(env func(string) (string, bool)) (*settings, error) {
 		if _, set := env(name); value == inKeychain && !set {
 			if value, err = keyring.Get(s.service(), name); err != nil {
 				s.locked = fmt.Errorf("%s is in the keychain of the system, which did not return it (%w). Set it in the environment or run `jarvis setup`", name, err)
+				s.unread = append(s.unread, name)
 				value = ""
 			}
 		}
@@ -99,6 +101,9 @@ func (s *settings) save(values map[string]string) (exposed []string, err error) 
 			} else {
 				exposed = append(exposed, name)
 			}
+		}
+		if v == "" && slices.Contains(s.unread, name) {
+			v = inKeychain // it may still be there
 		}
 		fmt.Fprintf(&b, "%s=%s\n", name, v)
 	}
