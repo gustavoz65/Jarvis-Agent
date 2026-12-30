@@ -52,7 +52,8 @@ func startLocal(ctx context.Context, env environment) (*remote, error) {
 		}
 		if strings.Contains(names, databaseContainer) {
 			if err := waitDatabase(ctx, cfg.Database.URL.Reveal()); err != nil {
-				return nil, err
+				return nil, fmt.Errorf(tr("the database did not answer for a minute; `docker logs %s` may say why: %w",
+					"o banco de dados não respondeu em um minuto; `docker logs %s` pode dizer o motivo: %w"), databaseContainer, err)
 			}
 		}
 	}

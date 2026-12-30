@@ -80,13 +80,45 @@ func exists(ctx context.Context, kind, name string) bool {
 	return err == nil
 }
 
-// startContainers starts what `jarvis setup` created. A container that is running stays as it is.
+// startContainers starts what `jarvis setup` created. A container that is running stays as it is, if it can
+// be reached.
 func startContainers(ctx context.Context, names []string) error {
 	if err := dockerReady(ctx); err != nil {
 		return err
 	}
-	_, err := docker(ctx, nil, append([]string{"start"}, names...)...)
+	for _, name := range names {
+		if err := startContainer(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func startContainer(ctx context.Context, name string) error {
+	if _, err := docker(ctx, nil, "start", name); err != nil {
+		return err
+	}
+	if unreachable, err := portless(ctx, name); err != nil || !unreachable {
+		return err
+	}
+	// Docker Desktop may bring a container back without its port, when it starts with Windows. For Docker
+	// it is running, so only a restart helps.
+	if _, err := docker(ctx, nil, "restart", name); err != nil {
+		return err
+	}
+	unreachable, err := portless(ctx, name)
+	if err == nil && unreachable {
+		err = fmt.Errorf(tr("the container %s is running, but Docker did not open its port on this machine. Restart Docker and try again",
+			"o contêiner %s está rodando, mas o Docker não abriu a porta dele nesta máquina. Reinicie o Docker e tente de novo"), name)
+	}
 	return err
+}
+
+// portless tells that a container should have a port on this machine and does not.
+func portless(ctx context.Context, name string) (bool, error) {
+	missing, err := docker(ctx, nil, "container", "inspect", "--format",
+		"{{range $p, $_ := .HostConfig.PortBindings}}{{if not (index $.NetworkSettings.Ports $p)}}{{$p}} {{end}}{{end}}", name)
+	return missing != "", err
 }
 
 // ensureDatabase starts PostgreSQL in Docker, creating it the first time, and returns its address.
@@ -106,7 +138,7 @@ func ensureDatabase(ctx context.Context) (string, error) {
 			"--publish", fmt.Sprintf("127.0.0.1:%d:5432", port), "--volume", databaseContainer+":/var/lib/postgresql/data", databaseImage); err != nil {
 			return "", err
 		}
-	} else if _, err := docker(ctx, nil, "start", databaseContainer); err != nil {
+	} else if err := startContainer(ctx, databaseContainer); err != nil {
 		return "", err
 	}
 	host, err := published(ctx, databaseContainer, "5432")
@@ -141,7 +173,7 @@ func waitDatabase(ctx context.Context, address string) error {
 // address of its API.
 func ensureOllama(ctx context.Context) (string, error) {
 	if exists(ctx, "container", modelContainer) {
-		if _, err := docker(ctx, nil, "start", modelContainer); err != nil {
+		if err := startContainer(ctx, modelContainer); err != nil {
 			return "", err
 		}
 	} else {
@@ -178,7 +210,7 @@ server:
 // ensureSearch starts SearXNG in Docker, creating it the first time, and returns its address.
 func ensureSearch(ctx context.Context) (string, error) {
 	if exists(ctx, "container", searchContainer) {
-		if _, err := docker(ctx, nil, "start", searchContainer); err != nil {
+		if err := startContainer(ctx, searchContainer); err != nil {
 			return "", err
 		}
 	} else {
