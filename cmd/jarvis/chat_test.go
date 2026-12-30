@@ -27,3 +27,32 @@ func TestTheAnswerIsWhole(t *testing.T) {
 		}
 	}
 }
+
+// An approval carries the call's arguments as an object; it must not stop the stream.
+func TestApprovalWithObjectArgumentsKeepsTheStream(t *testing.T) {
+	events := "id: 1\nevent: tool_started\ndata: {\"call_id\":\"c1\",\"tool\":\"screen.act\",\"arguments\":\"{\\\"action\\\":\\\"click\\\"}\"}\n\n" +
+		"id: 2\nevent: approval_required\ndata: {\"id\":\"a1\",\"tool\":\"screen.act\",\"arguments\":{\"action\":\"click\",\"element\":41},\"reason\":\"clica\",\"status\":\"pending\"}\n\n" +
+		"id: 3\nevent: run_status\ndata: {\"status\":\"waiting_approval\"}\n\n"
+	var out bytes.Buffer
+	f := &follower{screen: newScreen(&out), calls: map[string]startedTool{}}
+	if err := f.read(strings.NewReader(events)); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if f.last != "3" || f.state.Status != "waiting_approval" {
+		t.Errorf("last = %q, status = %q: the stream stopped before the run's status", f.last, f.state.Status)
+	}
+	if got := f.calls["c1"].args; got != `{"action":"click"}` {
+		t.Errorf("arguments of the started tool = %q", got)
+	}
+}
+
+// An event the terminal cannot read is skipped, not taken for a dropped connection.
+func TestAnUnreadableEventIsSkipped(t *testing.T) {
+	events := "id: 1\nevent: something_new\ndata: {\"text\":[1,2]}\n\n" +
+		"id: 2\nevent: text_delta\ndata: {\"text\":\"ok\"}\n\n"
+	var out bytes.Buffer
+	f := &follower{screen: newScreen(&out), calls: map[string]startedTool{}}
+	if err := f.read(strings.NewReader(events)); err != nil || f.last != "2" || !strings.Contains(out.String(), "ok") {
+		t.Errorf("err = %v, last = %q, out = %q", err, f.last, out.String())
+	}
+}

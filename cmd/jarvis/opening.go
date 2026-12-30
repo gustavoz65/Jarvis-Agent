@@ -338,6 +338,9 @@ func (c *chatter) status(tokens int64) string {
 	if c.voice != nil {
 		parts = append(parts, tr("voice on", "voz ligada"))
 	}
+	if c.fullAccess {
+		parts = append(parts, tr("full access", "acesso total"))
+	}
 	if c.tokens > 0 {
 		parts = append(parts, thousands(c.tokens)+" tokens")
 	}

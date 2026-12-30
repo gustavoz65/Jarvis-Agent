@@ -77,3 +77,10 @@ func TestSpeakingGoesOnUntilSomebodyTalks(t *testing.T) {
 	off.finish()
 	off.hush()
 }
+
+// A formula is said as it reads, not as LaTeX.
+func TestSpokenFormula(t *testing.T) {
+	if got := spoken(`A derivada $\frac{\partial f}{\partial x}$ mede.`); got != "A derivada ∂f/∂x mede." {
+		t.Errorf("spoken = %q", got)
+	}
+}

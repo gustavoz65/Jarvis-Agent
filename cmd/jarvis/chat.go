@@ -127,13 +127,31 @@ type runEvent struct {
 	Content    string                 `json:"content"`
 	Call       string                 `json:"call_id"`
 	Tool       string                 `json:"tool"`
-	Arguments  string                 `json:"arguments"`
+	Arguments  arguments              `json:"arguments"`
 	Status     conversation.RunStatus `json:"status"`
 	StopReason string                 `json:"stop_reason"`
 	Error      string                 `json:"error"`
 	ErrorKind  string                 `json:"error_kind"`
 	Result     string                 `json:"result"` // its beginning
 	Lines      int                    `json:"lines"`  // of all of it
+}
+
+// arguments reads a call's arguments as text: tool_started sends them as a string, an approval as
+// the object itself.
+type arguments string
+
+func (a *arguments) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*a = arguments(s)
+		return nil
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, b); err != nil {
+		return err
+	}
+	*a = arguments(compact.String())
+	return nil
 }
 
 type startedTool struct {
@@ -166,8 +184,10 @@ func (f *follower) read(body io.Reader) error {
 			f.last = e.ID
 		}
 		var d runEvent
-		if err := json.Unmarshal(e.Data, &d); err != nil {
-			return err
+		if json.Unmarshal(e.Data, &d) != nil {
+			// One event the terminal cannot read is no reason to drop the stream: the run goes on
+			// on the server, and reconnecting would only meet the same event again.
+			return nil
 		}
 		switch e.Type {
 		case agent.TextDelta:
@@ -202,13 +222,13 @@ func (f *follower) read(body io.Reader) error {
 				f.printf("%s\n", tr("[answer restarted]", "[resposta reiniciada]"))
 			}
 		case "tool_started":
-			f.calls[d.Call] = startedTool{d.Arguments, time.Now()}
+			f.calls[d.Call] = startedTool{string(d.Arguments), time.Now()}
 			if !f.rich {
 				f.printf("\n· %s\n", d.Tool)
 			}
 			if f.talk != nil {
 				f.talk.locked(func() {
-					f.talk.doing = append(f.talk.doing, doing{d.Call, toolName(d.Tool), argumentHint(d.Arguments), time.Now()})
+					f.talk.doing = append(f.talk.doing, doing{d.Call, toolName(d.Tool), argumentHint(string(d.Arguments)), time.Now()})
 				})
 			}
 			f.busy(toolName(d.Tool))
@@ -284,6 +304,7 @@ func chatCommands() [][2]string {
 		{tr("/profile", "/perfil"), tr("how it treats you, and your city", "como ele trata você, e a sua cidade")},
 		{tr("/forget", "/esquecer"), tr("erase what it remembers and the earlier conversations", "apaga o que ele lembra e as conversas antigas")},
 		{tr("/voice", "/voz"), tr("speak the answers aloud, or stop", "fala as respostas em voz alta, ou para de falar")},
+		{tr("/full", "/acesso"), tr("full access: run actions without asking, except destructive ones; again turns it off", "acesso total: roda as ações sem perguntar, menos as destrutivas; de novo desliga")},
 		{tr("/board", "/quadro"), tr("the work in progress and what waits for you; /board 3 opens a card", "o trabalho em andamento e o que espera você; /quadro 3 abre um cartão")},
 		{tr("/tools", "/ferramentas"), tr("list what it can use", "lista o que ele pode usar")},
 		{tr("/help", "/ajuda"), tr("show this", "mostra esta lista")},
@@ -333,6 +354,9 @@ func chat(ctx context.Context, env environment, args []string) error {
 		if err := c.resumeLast(ctx); err != nil {
 			return err
 		}
+	}
+	if on, _ := env.lookup(fullAccessSetting); on == "true" {
+		c.fullAccess = true
 	}
 	if on, _ := env.lookup(speakSetting); on == "true" && c.rich {
 		if c.voice, err = newAloud(env); err != nil {
@@ -391,6 +415,8 @@ func chat(ctx context.Context, env environment, args []string) error {
 				run = c.forget
 			case "/voice", "/voz":
 				run = c.toggleVoice
+			case "/full", "/acesso":
+				run = c.toggleFullAccess
 			}
 			if words := strings.Fields(line); line == "/tools" || line == "/ferramentas" {
 				run = c.listTools
@@ -471,8 +497,11 @@ type chatter struct {
 	api     *remote
 	session string
 	voice   *aloud // nil while the answers are only written
-	settled func() // moves the greeting out of the way
-	tokens  int64  // of this conversation
+	// fullAccess answers the approvals of what is not destructive; effects is each tool's, once needed.
+	fullAccess bool
+	effects    map[string]permissions.Effect
+	settled    func() // moves the greeting out of the way
+	tokens     int64  // of this conversation
 	*console
 }
 
@@ -657,6 +686,13 @@ func (c *chatter) approve(ctx context.Context, run string) error {
 		}
 		if a.Kind == permissions.QuestionAsked {
 			if err := c.answer(ctx, a.Approval); err != nil {
+				return err
+			}
+			continue
+		}
+		if c.autoApproves(ctx, a.ToolID) {
+			c.printf("  %s %s\n", soft.Render("✓"), muted.Render(tr("approved by full access: ", "aprovado pelo acesso total: ")+printable(toolName(a.ToolID))))
+			if err := c.api.call(ctx, http.MethodPost, "/v1/approvals/"+a.ID.String(), map[string]string{"decision": "approve"}, nil); err != nil {
 				return err
 			}
 			continue
