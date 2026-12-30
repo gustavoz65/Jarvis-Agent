@@ -169,7 +169,7 @@ var (
 
 // spoken returns what a person would read aloud of an answer: no code, tables, addresses or marks.
 func spoken(answer string) string {
-	s := codeBlock.ReplaceAllString(answer, "\n")
+	s := untex(codeBlock.ReplaceAllString(answer, "\n"))
 	s = tableRow.ReplaceAllString(s, "")
 	s = link.ReplaceAllString(s, "$1")
 	s = address.ReplaceAllString(s, "$1")
