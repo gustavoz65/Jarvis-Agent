@@ -94,6 +94,9 @@ func Decide(r Request) Decision {
 	if v := Stricter(d.Verdict, r.Risk); r.Risk != "" && v != d.Verdict {
 		d = Decision{v, cmp.Or(r.Reason, "these arguments raise the risk")}
 	}
+	if d.Verdict == Ask && r.Reason != "" {
+		d.Reason = r.Reason // it names what the call acts on, which the arguments may not show
+	}
 	if d.Verdict == Ask && !r.Principal.Attended {
 		return Decision{Deny, "needs approval (" + d.Reason + ") and nobody is present to give it"}
 	}

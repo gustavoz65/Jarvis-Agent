@@ -34,3 +34,21 @@ func TestIntersectNeverAdds(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+// The arguments may only say "ref: e12". The reason is where the user reads which button that is.
+func TestTheReasonNamesWhatTheCallActsOn(t *testing.T) {
+	me := Principal{Attended: true}
+	for name, tc := range map[string]struct {
+		r    Request
+		want string
+	}{
+		"it asks anyway":           {Request{Principal: me, Effect: Write, Reason: "click Buy"}, "click Buy"},
+		"it asks for its risk too": {Request{Principal: me, Effect: Write, Risk: Ask, Reason: "deletes a tree"}, "deletes a tree"},
+		"the user wants to see it": {Request{Principal: me, Effect: Write, Rule: Ask, Reason: "click Buy"}, "click Buy"},
+		"nothing to say":           {Request{Principal: me, Effect: Write}, "this action changes something"},
+	} {
+		if d := Decide(tc.r); d.Verdict != Ask || d.Reason != tc.want {
+			t.Errorf("%s: %+v, want %q", name, d, tc.want)
+		}
+	}
+}
