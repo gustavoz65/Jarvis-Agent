@@ -1,9 +1,13 @@
 #!/bin/sh
-# Builds the files of a release: scripts/release.sh VERSION [DIRECTORY]
+# Builds the files of a release: scripts/release.sh VERSION [DIRECTORY [TARGET...]]
+# A target is a system and a processor, as in linux/amd64. Without any, all of them.
 set -eu
 cd "$(dirname "$0")/.."
-version=${1:?usage: scripts/release.sh VERSION [DIRECTORY]}
+version=${1:?usage: scripts/release.sh VERSION [DIRECTORY [TARGET...]]}
 out=${2:-dist}
+[ $# -lt 2 ] || shift
+shift
+[ $# -gt 0 ] || set -- linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 work=$(mktemp -d)
@@ -20,7 +24,7 @@ sort -u "$work/modules" | while read -r name release dir; do
 	echo "$found" | while read -r file; do printf '==== %s %s: %s\n\n' "$name" "$release" "$(basename "$file")"; cat "$file"; printf '\n\n'; done
 done >"$work/THIRD_PARTY_LICENSES"
 
-for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+for target in "$@"; do
 	os=${target%/*} arch=${target#*/} ext=
 	[ "$os" = windows ] && ext=.exe
 	dir="$work/$os-$arch"

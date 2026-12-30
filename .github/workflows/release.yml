@@ -1,28 +1,89 @@
 name: Release
 
-# Pushing a tag such as v1.2.0 publishes the binaries that install.sh and install.ps1 download.
+# Pushing a tag such as v1.2.0 publishes the binaries that install.sh and install.ps1 download. A change of
+# what makes a release tries everything but the publishing.
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: [.github/workflows/release.yml, scripts/release.sh, scripts/firmware.sh, "firmware/**"] # not looked at for a tag
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
 
 jobs:
-  binaries:
+  firmware:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # It takes long, and is the same in most releases: then it is that of the last one.
+      - name: Build the firmware that jarvis installs in an ESP32, if it changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/firmware.sh -reuse "$VERSION" firmware-files
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: firmware
+          path: firmware-files/*
+          if-no-files-found: error
+          retention-days: 1
+
+  binaries:
+    needs: firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        target: [linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64, windows/arm64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - name: Build the firmware that jarvis installs in an ESP32
-        run: scripts/firmware.sh "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: firmware
+          path: firmware-files
       - name: Build
-        run: scripts/release.sh "$GITHUB_REF_NAME" dist
+        id: build
+        run: |
+          tar -C internal/esp32/firmware -xzf firmware-files/firmware_*.tar.gz --wildcards '*.bin'
+          scripts/release.sh "$VERSION" dist "$TARGET"
+          echo "name=program-${TARGET/\//-}" >>"$GITHUB_OUTPUT"
+        env:
+          TARGET: ${{ matrix.target }}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: dist/jarvis_*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    needs: binaries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Check that nothing is missing
+        run: |
+          cd dist
+          [ "$(ls jarvis_*.tar.gz | wc -l)" = 6 ] && ls firmware_*.tar.gz
+          sha256sum *.tar.gz | tee checksums.txt
       - name: Publish
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*
