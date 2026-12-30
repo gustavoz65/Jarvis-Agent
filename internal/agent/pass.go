@@ -583,7 +583,7 @@ func (p *pass) runSegment(ctx context.Context, segment []int, requests []tools.R
 func (p *pass) call(ctx context.Context, r tools.Request) (tools.Outcome, error) {
 	finished, known := p.recorded[r.Call.ID]
 	if !known {
-		p.event(ctx, "tool_started", map[string]any{"call_id": r.Call.ID, "tool": r.Call.Name, "arguments": preview(r.Call.Arguments)})
+		p.event(ctx, "tool_started", map[string]any{"call_id": r.Call.ID, "tool": r.Call.Name, "arguments": preview(r.Call.Arguments, 2000)})
 	}
 	out, err := p.engine.Executor.Run(ctx, r)
 	var need *tools.ApprovalRequired
@@ -591,15 +591,17 @@ func (p *pass) call(ctx context.Context, r tools.Request) (tools.Outcome, error)
 	case errors.As(err, &need):
 		p.event(ctx, "approval_required", need.Approval)
 	case err == nil && !finished:
-		p.event(ctx, "tool_finished", map[string]any{"call_id": r.Call.ID, "tool": out.ToolID, "status": out.Status, "error_kind": out.Kind, "result": preview(out.Text)})
+		text := security.Unwrap(out.Text)
+		p.event(ctx, "tool_finished", map[string]any{"call_id": r.Call.ID, "tool": out.ToolID, "status": out.Status, "error_kind": out.Kind,
+			"result": preview(text, 500), "lines": strings.Count(strings.TrimSpace(text), "\n") + 1})
 	}
 	return out, err
 }
 
-func preview(s string) string {
+func preview(s string, limit int) string {
 	s = security.RedactSecrets(s)
-	if len(s) > 500 {
-		return strings.ToValidUTF8(s[:500], "") + "…"
+	if len(s) > limit {
+		return strings.ToValidUTF8(s[:limit], "") + "…"
 	}
 	return s
 }
