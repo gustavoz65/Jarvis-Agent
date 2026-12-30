@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/gustavoz65/jarvis-agent/internal/backup"
 	"github.com/gustavoz65/jarvis-agent/internal/testdb"
 	"github.com/gustavoz65/jarvis-agent/internal/testllm"
 )
@@ -78,7 +80,6 @@ func (s *system) skills() {
 	}
 }
 
-// TestOneMachine installs and uses Jarvis with nothing but the command, as a person does.
 // portuguese reads the tools and an approval in the language of the user. What a tool says of itself is
 // written for the model, in English, so none of it may be left.
 func (s *system) portuguese() {
@@ -109,6 +110,83 @@ func (s *system) portuguese() {
 	}
 }
 
+// backups copies everything to a file, brings it back over other data and to an empty database, and forgets.
+func (s *system) backups(dir, database string) {
+	s.t.Helper()
+	files := func() []string {
+		found, err := filepath.Glob(filepath.Join(dir, "*"))
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		return found
+	}
+	s.cli("", "remember", "the", "blue", "door")
+	if out := s.cli("1\n", "setup", "backup"); !strings.Contains(out, "Copied: "+dir) || strings.Contains(out, "Stored in") {
+		s.t.Errorf("a copy: %s", out)
+	}
+	s.cli("", "something", "later")
+	if out := s.cli("2\n1\ny\n", "setup", "backup"); !strings.Contains(out, "What is in the copy takes their place") || strings.Count(out, "Copied: ") != 1 || !strings.Contains(out, "Back: 0 memories and ") {
+		s.t.Errorf("bringing it back: %s", out)
+	}
+	if out := s.cli("", "-c", "and now?"); !strings.Contains(out, "Continuing: remember the blue door") {
+		s.t.Errorf("after bringing it back: %s", out)
+	}
+	if out := strings.Join(strings.Fields(s.cli("\n", "setup")), " "); !strings.Contains(out, "✓ Backup every day · last one ") {
+		s.t.Errorf("the panel: %s", out)
+	}
+
+	broken := filepath.Join(s.t.TempDir(), "broken.gz")
+	raw, err := os.ReadFile(files()[0])
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	write(s.t, broken, string(raw[:len(raw)/2]), 0o600)
+	other := strconv.Itoa(len(files()) + 1)
+	if out, errOut, err := s.try("2\n"+other+"\n\""+broken+"\"\ny\n", "setup", "backup"); err == nil || !strings.Contains(errOut, "Nothing was changed") {
+		s.t.Errorf("a damaged file: %v %s %s", err, out, errOut)
+	}
+	if out := s.cli("", "-c", "still there?"); !strings.Contains(out, "Continuing: remember the blue door") {
+		s.t.Errorf("after a damaged file: %s", out)
+	}
+
+	// The database was lost: a new one gets the last copy, and its user.
+	if out := s.cli("1\n", "setup", "backup") + s.cli("2\n"+testdb.Empty(s.t)+"\n\n", "setup", "database"); !strings.Contains(out, "This database is empty, and there is a backup of ") || !strings.Contains(out, "You are Ana") {
+		s.t.Errorf("a new database: %s", out)
+	}
+	if out := s.cli("", "-c", "and here?"); !strings.Contains(out, "Continuing: remember the blue door") {
+		s.t.Errorf("in the new database: %s", out)
+	}
+	if out := s.cli("2\n"+database+"\n", "setup", "database"); strings.Contains(out, "is empty") {
+		s.t.Errorf("back to the first database: %s", out)
+	}
+
+	// On a server the settings come from the environment, and there is no file to store any.
+	before := s.env
+	s.env = append(slices.Clone(before), "DATABASE_URL="+database, "JARVIS_CONFIG="+filepath.Join(s.t.TempDir(), "none", "config.env"), "JARVIS_BACKUP_DIR="+s.t.TempDir())
+	if out := s.cli("1\n", "setup", "backup"); !strings.Contains(out, "Copied: ") || strings.Contains(out, "Stored in") || strings.Contains(out, "another folder") {
+		s.t.Errorf("a copy on a server: %s", out)
+	}
+	s.env = before
+
+	if out := s.cli("/forget\ny\n/quit\n"); strings.Contains(out, "could not be erased") || !strings.Contains(out, "Erased: ") {
+		s.t.Errorf("forgetting: %s", out)
+	}
+	left := files()
+	if len(left) != 1 {
+		s.t.Fatalf("copies after forgetting: %q", left)
+	}
+	if err := backup.Read(left[0], func(r io.Reader) error {
+		text, err := io.ReadAll(r)
+		if strings.Contains(string(text), "blue door") || !strings.Contains(string(text), "Dr. Ana") {
+			s.t.Errorf("the copy after forgetting: %s", text)
+		}
+		return err
+	}); err != nil {
+		s.t.Error(err)
+	}
+}
+
+// TestOneMachine installs and uses Jarvis with nothing but the command, as a person does.
 func TestOneMachine(t *testing.T) {
 	m := testllm.New(t, func(r testllm.Request) testllm.Reply {
 		if last := r.Last(); last.Role == "tool" {
@@ -179,7 +257,7 @@ func TestOneMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := strings.Join(strings.Fields(s.cli("\n", "setup")), " "); strings.Count(out, "✓") != 6 || !strings.Contains(out, "✓ Model another service · some-model") || !strings.Contains(out, "✓ You Ana · Dr. Ana · Cuiabá") || !strings.Contains(out, "– Voice off") {
+	if out := strings.Join(strings.Fields(s.cli("\n", "setup")), " "); strings.Count(out, "✓") != 7 || !strings.Contains(out, "✓ Model another service · some-model") || !strings.Contains(out, "✓ You Ana · Dr. Ana · Cuiabá") || !strings.Contains(out, "– Voice off") {
 		t.Errorf("what is configured: %s", out)
 	}
 	alter := func(change string) {
@@ -254,6 +332,7 @@ func TestOneMachine(t *testing.T) {
 	if out := s.cli("", "what are you for"); !strings.Contains(out, "jarvis device add") || !strings.Contains(out, "using a real browser") || strings.Contains(out, "running commands,") {
 		t.Errorf("the agent does not know what it can do: %s", out)
 	}
+	s.backups(filepath.Join(filepath.Dir(config), "backups"), answers[1])
 	if out := s.cli("/forget\nn\n/forget\ny\n/quit\n") + s.cli("/forget\ny\n/quit\n"); strings.Count(out, "Erased: ") != 2 || !strings.Contains(out, "Erased: 0 memories and 0 conversations.") {
 		t.Errorf("forgetting: %s", out)
 	}

@@ -74,6 +74,14 @@ func loadSettings(env func(string) (string, bool)) (*settings, error) {
 	return s, lines.Err()
 }
 
+// backups is the folder for the copies of the data when the user chose none: next to the settings.
+func (s *settings) backups() string {
+	if s == nil || s.path == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(s.path), "backups")
+}
+
 // service separates the credentials of different configuration files.
 func (s *settings) service() string { return "jarvis " + s.path }
 

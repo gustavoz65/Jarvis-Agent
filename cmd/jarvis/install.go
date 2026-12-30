@@ -17,6 +17,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/gustavoz65/jarvis-agent/internal/app"
+	"github.com/gustavoz65/jarvis-agent/internal/backup"
 )
 
 const project = "gustavoz65/Jarvis-Agent"
@@ -153,6 +154,13 @@ func (w *wizard) erase(ctx context.Context, containers []string) error {
 	w.say("\n%s", tr("Erased for good:", "Será apagado para sempre:"))
 	w.say("  %s", tr("the keys and the settings", "as chaves e a configuração"))
 	w.say("  %s", tr("the log and the audio of what was said", "o registro e os áudios do que foi falado"))
+	copies, err := backup.List(w.backupFolder())
+	if err != nil {
+		return err
+	}
+	if len(copies) > 0 {
+		w.say(tr("  the %d backups in %s. To keep one, copy it to another folder first", "  as %d cópias de segurança em %s. Para guardar uma, copie antes para outra pasta"), len(copies), w.backupFolder())
+	}
 	if len(containers) > 0 {
 		w.say(tr("  the containers %s, with all that is in them", "  os contêineres %s, com tudo o que está neles"), strings.Join(containers, ", "))
 	}
@@ -195,6 +203,14 @@ func (w *wizard) erase(ctx context.Context, containers []string) error {
 			}
 		}
 		_ = os.Remove(cfg.Tools.StateDir) // only when nothing else is there
+	}
+	for _, c := range copies {
+		if err := os.Remove(c.Path); err != nil {
+			return err
+		}
+	}
+	if len(copies) > 0 {
+		_ = os.Remove(w.backupFolder()) // only when nothing else is there
 	}
 	return w.env.settings.erase()
 }

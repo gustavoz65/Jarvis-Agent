@@ -84,7 +84,11 @@ func (w *wizard) run(ctx context.Context, words []string) error {
 	if locked := w.env.settings.locked; locked != nil {
 		w.failed(locked)
 	}
-	if _, configured := w.set["DATABASE_URL"]; configured || w.set["JARVIS_URL"] != "" {
+	_, configured := w.set["DATABASE_URL"]
+	if len(words) > 0 && w.value("DATABASE_URL") != "" { // a server has its settings in the environment
+		configured = true
+	}
+	if configured || w.set["JARVIS_URL"] != "" {
 		if len(words) > 0 {
 			return w.changeOne(ctx, strings.Join(words, " "))
 		}
@@ -298,7 +302,7 @@ func (w *wizard) database(ctx context.Context) error {
 		}
 		err := w.prepare(ctx)
 		if err == nil {
-			return nil
+			return w.recover(ctx)
 		}
 		w.failed(err)
 		w.set["DATABASE_URL"] = before
@@ -328,7 +332,7 @@ func (w *wizard) localDatabase(ctx context.Context) error {
 		return err
 	}
 	w.set["DATABASE_URL"] = address
-	return w.prepare(ctx)
+	return inOrder(ctx, w.prepare, w.recover)
 }
 
 func (w *wizard) localModel(ctx context.Context) error {
@@ -433,14 +437,7 @@ func suggested(stored string, suggestions, failed []string) string {
 }
 
 func (w *wizard) withDatabase(ctx context.Context, f func(*postgres.Store) error) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	pool, err := postgres.Open(ctx, w.set["DATABASE_URL"], 2)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-	return f(postgres.New(pool))
+	return w.within(ctx, 2*time.Minute, func(_ context.Context, s *postgres.Store) error { return f(s) })
 }
 
 func (w *wizard) model(ctx context.Context) error {

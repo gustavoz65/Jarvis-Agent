@@ -29,6 +29,7 @@ func localConfig(env environment) (config.Config, error) {
 	if dir, err := os.UserCacheDir(); err == nil {
 		defaults["JARVIS_STATE_DIR"] = filepath.Join(dir, "jarvis")
 	}
+	defaults["JARVIS_BACKUP_DIR"] = env.settings.backups()
 	return config.Load(func(name string) (string, bool) {
 		if v, ok := env.lookup(name); ok && v != "" {
 			return v, true
@@ -93,7 +94,11 @@ func startLocal(ctx context.Context, env environment) (*remote, error) {
 	serving, stop := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan error, 1)
 	go func() { done <- a.Serve(serving, ln, true) }()
-	return &remote{base: "http://" + ln.Addr().String(), token: secret, http: &http.Client{}, facts: facts(cfg), log: logger, close: func() {
+	trouble := func() error { return nil }
+	if a.Backups != nil {
+		trouble = a.Backups.Problem
+	}
+	return &remote{base: "http://" + ln.Addr().String(), token: secret, http: &http.Client{}, facts: facts(cfg), log: logger, trouble: trouble, close: func() {
 		end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = a.Store.RevokeToken(end, token.ID) // it expires anyway

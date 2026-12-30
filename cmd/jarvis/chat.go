@@ -34,7 +34,9 @@ type remote struct {
 	http  *http.Client
 	facts [][2]string // about the agent, shown to the user
 	log   *slog.Logger
-	close func()
+	// trouble is what went wrong in the background since the last time, when the agent is in this process.
+	trouble func() error
+	close   func()
 }
 
 // connect uses the server that the settings name.
@@ -51,7 +53,7 @@ func connect(lookup func(string) (string, bool)) (*remote, error) {
 	if token == "" {
 		return nil, errors.New("set JARVIS_TOKEN with a token from `jarvis token issue`")
 	}
-	return &remote{base: strings.TrimRight(base, "/"), token: token, http: &http.Client{}, facts: [][2]string{{tr("server", "servidor"), u.Host}}, log: slog.New(slog.DiscardHandler), close: func() {}}, nil
+	return &remote{base: strings.TrimRight(base, "/"), token: token, http: &http.Client{}, facts: [][2]string{{tr("server", "servidor"), u.Host}}, log: slog.New(slog.DiscardHandler), trouble: func() error { return nil }, close: func() {}}, nil
 }
 
 // reach finds the agent: a server when the settings name one, or else this process with the database
@@ -350,6 +352,9 @@ func chat(ctx context.Context, env environment, args []string) error {
 		if err := c.voice.problem(); err != nil {
 			c.problem(fmt.Errorf(tr("the voice stopped: %w", "a voz parou: %w"), err))
 		}
+		if err := c.api.trouble(); err != nil {
+			c.problem(fmt.Errorf(tr("today's backup was not made; see `jarvis setup`: %w", "a cópia de segurança de hoje não foi feita; veja no `jarvis setup`: %w"), err))
+		}
 		line, err := c.listen(ctx)
 		if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
 			c.goodbye()
@@ -428,7 +433,7 @@ func (c *chatter) toggleVoice(ctx context.Context) error {
 
 // forget erases the past, after a confirmation.
 func (c *chatter) forget(ctx context.Context) error {
-	answer, err := c.confirm(ctx, tr("  Erase all memories and all conversations, this one too? There is no way back.", "  Apagar todas as memórias e todas as conversas, inclusive esta? Não tem volta."), tr("Yes, erase everything", "Sim, apagar tudo"))
+	answer, err := c.confirm(ctx, tr("  Erase all memories and all conversations, this one too, also from the backups? There is no way back.", "  Apagar todas as memórias e todas as conversas, inclusive esta, até das cópias de segurança? Não tem volta."), tr("Yes, erase everything", "Sim, apagar tudo"))
 	if err != nil || !isYes(answer) {
 		return err
 	}
@@ -444,6 +449,9 @@ func (c *chatter) forget(ctx context.Context) error {
 		return err
 	}
 	c.printf(tr("  Erased: %d memories and %d conversations.\n", "  Apagado: %d memórias e %d conversas.\n"), f.Memories, f.Conversations)
+	if f.InBackups {
+		c.printf("%s\n", warn.Render(tr("  A backup that still has them could not be erased. Its folder is in `jarvis setup`.", "  Não consegui apagar uma cópia de segurança que ainda tem tudo isso. A pasta dela está no `jarvis setup`.")))
+	}
 	if f.InProgress > 0 {
 		c.printf(tr("  %d conversations stayed because work is in progress in them.\n", "  %d conversas ficaram, porque têm trabalho em andamento.\n"), f.InProgress)
 	}

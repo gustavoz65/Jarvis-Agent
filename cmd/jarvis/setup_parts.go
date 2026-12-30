@@ -174,6 +174,7 @@ func (w *wizard) parts() []part {
 				return app.CheckPainter(ctx, c)
 			})},
 		voice,
+		part{name: tr("Backup", "Cópia de segurança"), words: []string{"backup", "backups", "copia", "cópia"}, now: w.backupNow, check: w.testBackup, change: w.backup},
 		part{name: tr("You", "Você"), words: []string{"you", "voce", "perfil", "profile"}, now: func() (string, bool) { return "", true }, check: w.testUser,
 			change: func(ctx context.Context) error { return w.identify(ctx, true) }},
 	)
@@ -468,9 +469,10 @@ func (w *wizard) panel(ctx context.Context) (all bool, err error) {
 			w.failed(err)
 			continue
 		}
-		w.examine(ctx, parts, found, func(j int) bool { // the database has everything else in it
+		data := i == 0 || parts[i].called("backup") // what the others show may come from it
+		w.examine(ctx, parts, found, func(j int) bool {
 			state, on := parts[j].now()
-			return j == i || i == 0 || found[j].err != nil || state != found[j].state || on != found[j].on
+			return j == i || data || found[j].err != nil || state != found[j].state || on != found[j].on
 		})
 		w.draw(parts, found)
 	}
@@ -522,6 +524,9 @@ func (w *wizard) changePart(ctx context.Context, p part) error {
 			w.say(tr("The database did not answer, so your user may still lack the permission for this. Change it again when it works. (%v)",
 				"O banco não respondeu, então talvez falte ao seu usuário a permissão para isso. Mude de novo quando ele funcionar. (%v)"), printable(err.Error()))
 		}
+	}
+	if maps.Equal(w.set, before) {
+		return nil // there is nothing new to store
 	}
 	return w.store()
 }
