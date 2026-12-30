@@ -1,4 +1,9 @@
-# Jarvis
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/jarvis-dark.svg">
+    <img src="docs/images/jarvis-light.svg" alt="Jarvis" width="640">
+  </picture>
+</h1>
 
 Agente de IA pessoal em Go, para falar pelo terminal: `jarvis liga o pc`. Ele conversa, usa ferramentas, lembra o
 que você pede, trabalha em segundo plano e controla a casa. Funciona inteiro em uma máquina só, ou em um servidor
