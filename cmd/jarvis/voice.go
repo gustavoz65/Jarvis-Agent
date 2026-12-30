@@ -131,7 +131,7 @@ func (a *aloud) problem() error {
 	defer a.mu.Unlock()
 	err := a.failed
 	a.failed = nil
-	return err
+	return voiceProblem(err)
 }
 
 // silence stops the sound without waiting, from any goroutine.

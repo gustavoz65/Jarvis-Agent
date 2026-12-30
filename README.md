@@ -172,7 +172,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Logins no navegador | `jarvis vault add` guarda a senha cifrada. O agente preenche com a sua aprovação e nunca a vê |
 | Ver imagens | `JARVIS_VISION_MODELS=ollama:qwen3-vl:4b`, ou outro `provedor:modelo` que veja. Serve também para a foto da página no navegador |
 | Criar imagens | `JARVIS_IMAGE_PROVIDER=nvidia` ou `openai`, com `JARVIS_IMAGE_MODEL` |
-| Voz | `/voz` na conversa: ele fala as respostas. A voz é escolhida no `jarvis setup`: uma do computador, ou uma da [Fish Audio](https://fish.audio), que recebe o texto das respostas. Com a Fish Audio, uma frase repetida pode sair do disco, sem nova chamada (até 200 MB). Serve também um serviço com a API da OpenAI (`JARVIS_SPEECH_PROVIDER=openai`) |
+| Voz | `/voz` na conversa: ele fala as respostas. A voz é escolhida no `jarvis setup`: uma do computador, ou uma da [Fish Audio](https://fish.audio) ou da [ElevenLabs](https://elevenlabs.io), que recebem o texto das respostas. Com esses serviços, uma frase repetida pode sair do disco, sem nova chamada (até 200 MB). Serve também um serviço com a API da OpenAI (`JARVIS_SPEECH_PROVIDER=openai`) |
 | Leitura de páginas, memória, plano, perguntas a você, skills, subagentes, agendamentos | Ligadas por padrão |
 | Programas na tela | Só no Windows: `JARVIS_SCREEN_ENABLED=true` e a permissão `screen:control` no usuário. O `jarvis setup` pergunta |
 | Outros serviços: Home Assistant, GitHub, Notion e o que mais fale MCP | `jarvis connection add`, com o endereço ou o comando que o serviço dá |

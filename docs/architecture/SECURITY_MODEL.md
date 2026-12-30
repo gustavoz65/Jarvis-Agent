@@ -129,13 +129,13 @@ arquivo seu, e `browser.look`, pedem aprovação a cada vez quando o modelo que 
 
 ## Voz
 
-Com a voz do computador, nada sai da máquina e nada fica salvo. Com a de um serviço (`fish`, `openai`), o texto de
+Com a voz do computador, nada sai da máquina e nada fica salvo. Com a de um serviço (`fish`, `elevenlabs`, `openai`), o texto de
 cada resposta vai para ele; frases que parecem conter uma credencial não são faladas nem enviadas. Os áudios só ficam
 em disco se `JARVIS_SPEECH_KEEP_MB` pedir: em uma pasta que só o usuário lê, com esse limite de tamanho, e `/forget`
 os apaga junto com as conversas.
 
-Na Fish Audio qualquer pessoa publica vozes. O `jarvis setup` mostra o título e o autor da voz e só a usa se o usuário
-confirmar que ela é original ou que o dono permite.
+Na Fish Audio qualquer pessoa publica vozes, e na ElevenLabs uma voz pode ser a cópia da de alguém. O `jarvis setup`
+mostra o que o serviço diz da voz e só a usa se o usuário confirmar que ela é original ou que o dono permite.
 
 ## Prompt injection
 

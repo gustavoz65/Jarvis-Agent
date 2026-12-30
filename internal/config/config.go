@@ -218,7 +218,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 				Vision: r.routes("JARVIS_VISION_MODELS"),
 				Image: MediaService{r.oneOf("JARVIS_IMAGE_PROVIDER", "", "", "nvidia", "openai"), r.str("JARVIS_IMAGE_MODEL", ""),
 					r.url("JARVIS_IMAGE_BASE_URL", ""), Secret(r.str("JARVIS_IMAGE_API_KEY", ""))},
-				Speech: MediaService{r.oneOf("JARVIS_SPEECH_PROVIDER", "", "", "system", "openai", "fish"), r.str("JARVIS_SPEECH_MODEL", ""),
+				Speech: MediaService{r.oneOf("JARVIS_SPEECH_PROVIDER", "", "", "system", "openai", "fish", "elevenlabs"), r.str("JARVIS_SPEECH_MODEL", ""),
 					r.url("JARVIS_SPEECH_BASE_URL", ""), Secret(r.str("JARVIS_SPEECH_API_KEY", ""))},
 				Voice:      r.str("JARVIS_SPEECH_VOICE", ""),
 				KeepSpeech: int64(r.intRange("JARVIS_SPEECH_KEEP_MB", 0, 0, 100_000)) << 20,

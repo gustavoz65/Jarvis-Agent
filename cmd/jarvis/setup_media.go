@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"runtime"
 	"slices"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/gustavoz65/jarvis-agent/internal/app"
 	"github.com/gustavoz65/jarvis-agent/internal/config"
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/media"
 )
 
@@ -50,56 +53,125 @@ func (w *wizard) speech(ctx context.Context) error {
 	if err != nil || !yes {
 		return err
 	}
-	w.options([]string{
-		tr("A voice of this computer: free, and nothing leaves it. The audio is not stored.", "Uma voz deste computador: de graça, e nada sai dele. O áudio não fica salvo."),
-		tr("A voice of Fish Audio: more natural. It needs a key, and the text of the answers goes to their service.", "Uma voz da Fish Audio: mais natural. Precisa de uma chave, e o texto das respostas vai para o serviço deles."),
-	})
-	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), map[bool]string{true: "2", false: "1"}[before == "fish"], "1", "2")
+	services := voiceServices()
+	options, texts, def := []string{"1"}, []string{tr("A voice of this computer: free, and nothing leaves it. The audio is not stored.", "Uma voz deste computador: de graça, e nada sai dele. O áudio não fica salvo.")}, "1"
+	for i, s := range services {
+		options = append(options, strconv.Itoa(i+2))
+		texts = append(texts, fmt.Sprintf(tr("A voice of %s: more natural. It needs a key, and the text of the answers goes to their service.", "Uma voz da %s: mais natural. Precisa de uma chave, e o texto das respostas vai para o serviço deles."), s.name))
+		if s.provider == before {
+			def = options[i+1]
+		}
+	}
+	w.options(texts)
+	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), def, options...)
 	if err != nil {
 		return err
 	}
 	voice := ""
-	if before == "" || (before == "fish") == (choice == "2") {
+	if before == "" || choice == def {
 		voice = w.set["JARVIS_SPEECH_VOICE"]
 	}
 	delete(w.set, "JARVIS_SPEECH_VOICE")
 	delete(w.set, keepSetting)
-	if choice == "2" {
-		if before != "fish" { // those of another service
-			for _, name := range []string{"JARVIS_SPEECH_MODEL", "JARVIS_SPEECH_BASE_URL", "JARVIS_SPEECH_API_KEY"} {
-				delete(w.set, name)
-			}
-		}
-		return w.fishVoice(ctx, voice)
+	if choice == "1" {
+		return w.systemVoice(ctx, voice)
 	}
-	return w.systemVoice(ctx, voice)
+	if choice != def { // those of another service
+		for _, name := range []string{"JARVIS_SPEECH_MODEL", "JARVIS_SPEECH_BASE_URL", "JARVIS_SPEECH_API_KEY"} {
+			delete(w.set, name)
+		}
+	}
+	i, _ := strconv.Atoi(choice)
+	return w.libraryVoice(ctx, services[i-2], voice)
 }
 
 const keepSetting = "JARVIS_SPEECH_KEEP_MB"
 
-var fishID = regexp.MustCompile(`\b[0-9a-f]{32}\b`)
+// voiceService is a service with a library of voices.
+type voiceService struct {
+	provider, name string
+	start          string // where a key and a voice come from
+	id             *regexp.Regexp
+	length         int
+	copies         string // whose voice one of them may be
+}
 
-// fishVoice uses a voice of the library of Fish Audio.
-func (w *wizard) fishVoice(ctx context.Context, voice string) error {
-	w.say("%s", tr("Create a key at https://fish.audio/app/api-keys and choose a voice at https://fish.audio/discovery.", "Crie uma chave em https://fish.audio/app/api-keys e escolha uma voz em https://fish.audio/discovery."))
-	if err := w.credential(ctx, "JARVIS_SPEECH_API_KEY", tr("Key of Fish Audio:", "Chave da Fish Audio:")); err != nil {
+func voiceServices() []voiceService {
+	return []voiceService{
+		{"fish", "Fish Audio",
+			tr("Create a key at https://fish.audio/app/api-keys and choose a voice at https://fish.audio/discovery.", "Crie uma chave em https://fish.audio/app/api-keys e escolha uma voz em https://fish.audio/discovery."),
+			regexp.MustCompile(`\b[0-9a-f]{32}\b`), 32,
+			tr("Anybody can publish a voice there, also a copy of somebody else's.", "Qualquer um pode publicar uma voz lá, até a cópia da voz de outra pessoa.")},
+		{"elevenlabs", "ElevenLabs",
+			tr("At https://elevenlabs.io, open \"MCP and API\" at the bottom of the menu and create a key that may use Text to Speech and read Voices. The id of a voice is in its menu, under Voices.",
+				"Em https://elevenlabs.io, abra \"MCP and API\" no fim do menu e crie uma chave que possa usar Text to Speech e ler Voices. O código de uma voz fica no menu dela, em Voices."),
+			regexp.MustCompile(`\b[0-9A-Za-z]{20}\b`), 20,
+			tr("A voice there may be a copy of somebody's.", "Uma voz de lá pode ser a cópia da voz de alguém.")},
+	}
+}
+
+// voiceOrigin explains the word with which a service tells how a voice was made.
+func voiceOrigin(made string) string {
+	switch made {
+	case "premade":
+		return tr("It is one of the service itself.", "É uma voz do próprio serviço.")
+	case "generated":
+		return tr("It was generated from a description, not copied from a person.", "Foi criada a partir de uma descrição, não copiada de uma pessoa.")
+	case "cloned":
+		return tr("It is a copy made from a recording. The service does not say whose voice it is.", "É uma cópia feita a partir de uma gravação. O serviço não diz de quem é a voz.")
+	case "professional":
+		return tr("It is a copy of the voice of a person.", "É a cópia da voz de uma pessoa.")
+	}
+	return ""
+}
+
+// voiceProblem explains a failure of the service that speaks.
+func voiceProblem(err error) error {
+	var e *llm.Error
+	if !errors.As(err, &e) {
 		return err
 	}
-	for {
+	var text string
+	switch e.Kind {
+	case llm.ErrAuth:
+		text = tr("The voice service refused the key, or the key may not do this.", "O serviço de voz não aceitou a chave, ou a chave não tem permissão para isso.")
+	case llm.ErrBilling:
+		text = tr("There is no credit left at the voice service, or the plan does not include this voice.", "Acabou o crédito no serviço de voz, ou o plano não inclui esta voz.")
+	case llm.ErrModelNotFound:
+		text = tr("The voice service did not find this voice.", "O serviço de voz não achou esta voz.")
+	case llm.ErrRateLimit:
+		text = tr("The voice service refused: too many requests. Wait a little.", "O serviço de voz recusou: pedidos demais. Espere um pouco.")
+	case llm.ErrTimeout, llm.ErrNetwork:
+		text = tr("The voice service did not answer.", "O serviço de voz não respondeu.")
+	default:
+		return err
+	}
+	return fmt.Errorf("%s (%s)", text, e.Message)
+}
+
+// libraryVoice uses a voice of the library of a service.
+func (w *wizard) libraryVoice(ctx context.Context, s voiceService, voice string) error {
+	w.say("%s", s.start)
+	for ask := true; ; {
+		if ask {
+			if err := w.credential(ctx, "JARVIS_SPEECH_API_KEY", fmt.Sprintf(tr("Key of %s:", "Chave da %s:"), s.name)); err != nil {
+				return err
+			}
+		}
 		pasted, err := w.text(ctx, tr("Id of the voice, or the address of its page:", "Código da voz, ou o endereço da página dela:"), voice)
 		if err != nil {
 			return err
 		}
 		good := false
-		if voice = fishID.FindString(pasted); voice == "" {
-			w.say("%s", tr("An id has 32 letters and digits.", "O código tem 32 letras e números."))
-		} else if good, err = w.tryFish(ctx, voice); err != nil {
+		if voice, ask = s.id.FindString(pasted), false; voice == "" {
+			w.say(tr("An id has %d letters and digits.", "O código tem %d letras e números."), s.length)
+		} else if good, ask, err = w.tryVoice(ctx, s, voice); err != nil {
 			return err
 		}
 		if good {
 			break
 		}
-		if again, err := w.yes(ctx, tr("Try another voice?", "Tentar outra voz?"), true); err != nil || !again {
+		if again, err := w.yes(ctx, tr("Try again?", "Tentar de novo?"), true); err != nil || !again {
 			return err
 		}
 	}
@@ -110,41 +182,51 @@ func (w *wizard) fishVoice(ctx context.Context, voice string) error {
 	if keep {
 		w.set[keepSetting] = "200"
 	}
-	w.set["JARVIS_SPEECH_PROVIDER"], w.set["JARVIS_SPEECH_VOICE"], w.set[speakSetting] = "fish", voice, "true"
+	w.set["JARVIS_SPEECH_PROVIDER"], w.set["JARVIS_SPEECH_VOICE"], w.set[speakSetting] = s.provider, voice, "true"
 	return nil
 }
 
-// tryFish says whose voice it is, and lets the user hear it.
-func (w *wizard) tryFish(ctx context.Context, id string) (bool, error) {
+// tryVoice says whose voice it is, and lets the user hear it. It also tells whether the key was refused.
+func (w *wizard) tryVoice(ctx context.Context, s voiceService, id string) (good, refused bool, err error) {
 	cfg, err := voiceConfig(environment{lookup: func(name string) (string, bool) {
-		if v, ok := map[string]string{"JARVIS_SPEECH_PROVIDER": "fish", "JARVIS_SPEECH_VOICE": id}[name]; ok {
+		if v, ok := map[string]string{"JARVIS_SPEECH_PROVIDER": s.provider, "JARVIS_SPEECH_VOICE": id}[name]; ok {
 			return v, true
 		}
 		return w.lookup(name)
 	}})
-	about := ""
-	if err == nil {
-		about, err = app.AboutVoice(ctx, cfg)
-	}
 	if err != nil {
 		w.failed(err)
-		return false, nil
+		return false, false, nil
 	}
-	w.say("  %.500s", printable(strings.Join(strings.Fields(about), " ")))
-	w.say("%s", tr("Anybody can publish a voice there, also a copy of somebody else's. Only use one that is original, or that its owner allows.", "Qualquer um pode publicar uma voz lá, até a cópia da voz de outra pessoa. Só use uma que seja original, ou que o dono permita."))
+	// Without the permission to read about voices a key may still speak, so this is not the end.
+	about, made, err := app.AboutVoice(ctx, cfg)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, false, ctx.Err()
+		}
+		w.say(tr("  The service did not say whose voice it is: %v", "  O serviço não disse de quem é a voz: %v"), printable(voiceProblem(err).Error()))
+	} else {
+		w.say("  %.500s", printable(strings.Join(strings.Fields(about), " ")))
+		if origin := voiceOrigin(made); origin != "" {
+			w.say("  %s", origin)
+		}
+	}
+	w.say("%s %s", s.copies, tr("Only use one that is original, or that its owner allows.", "Só use uma que seja original, ou que o dono permita."))
 	if allowed, err := w.yes(ctx, tr("Is this one?", "É o caso desta?"), false); err != nil || !allowed {
-		return false, err
+		return false, false, err
 	}
 	voice, err := app.NewVoice(cfg)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	good, err := w.hear(ctx, voice)
-	if err != nil && ctx.Err() == nil {
-		w.failed(err)
-		return false, nil
+	good, err = w.hear(ctx, voice)
+	var e *llm.Error
+	service := errors.As(err, &e)
+	if err != nil && ctx.Err() == nil && (service || !errors.Is(err, io.EOF)) { // the end of the input ends the setup
+		w.failed(voiceProblem(err))
+		return false, service && e.Kind == llm.ErrAuth, nil
 	}
-	return good, err
+	return good, false, err
 }
 
 // hear says a sentence and asks if it was good.

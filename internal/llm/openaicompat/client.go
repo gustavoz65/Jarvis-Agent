@@ -313,6 +313,9 @@ func (c *Client) classifyStatus(resp *http.Response) error {
 			message = body.Error.text()
 		case body.Detail != nil:
 			message = fmt.Sprint(body.Detail)
+			if d, ok := body.Detail.(map[string]any); ok && d["message"] != nil {
+				message = fmt.Sprint(d["message"])
+			}
 		case body.Title != "":
 			message = body.Title
 		case body.Message != "":
