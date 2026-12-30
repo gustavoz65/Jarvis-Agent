@@ -164,7 +164,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 |---|---|
 | Arquivos | `JARVIS_WORKSPACE=/caminho`: o agente não sai desse diretório |
 | Scripts Python isolados | `JARVIS_CODE_SANDBOX=docker` (ou `bwrap`), e a permissão `code:run` no usuário |
-| Terminal e processos em segundo plano | Também `JARVIS_TERMINAL_ENABLED=true`, e a permissão `terminal:exec` no usuário |
+| Terminal e processos em segundo plano | Também `JARVIS_TERMINAL_ENABLED=true`, e a permissão `terminal:exec` no usuário. Para os comandos acharem as suas contas do `git` e do `gh`, `JARVIS_TERMINAL_LOGINS=true`; o `jarvis setup` pergunta |
 | Busca na web | `JARVIS_SEARCH_PROVIDER=searxng`, `brave` ou `tavily`. O `jarvis setup` sobe um SearXNG local, sem chave |
 | Navegador | `JARVIS_BROWSER_ENABLED=true`, a permissão `browser:use` e um Chromium instalado |
 | Logins no navegador | `jarvis vault add` guarda a senha cifrada. O agente preenche com a sua aprovação e nunca a vê |

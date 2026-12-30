@@ -62,9 +62,9 @@ func TestOneMachine(t *testing.T) {
 	config, workspace := filepath.Join(home, "settings", "config.env"), filepath.Join(home, "files")
 	s := &system{t: t, env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "LOCALAPPDATA=" + home, "SystemRoot=" + os.Getenv("SystemRoot"),
 		"JARVIS_CONFIG=" + config, "JARVIS_KEYCHAIN=off", "JARVIS_LANG=en", "JARVIS_WEATHER_URL=" + sky.URL}}
-	answers := []string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "y", "4", "n", "n", "Ana", "Dr. Ana", "cuiaba", ""}
+	answers := []string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "y", "n", "4", "n", "n", "Ana", "Dr. Ana", "cuiaba", ""}
 	if exec.Command("docker", "info").Run() == nil || exec.Command("bwrap", "--version").Run() == nil {
-		answers = slices.Insert(answers, 9, "n") // scripts, only offered where they can be isolated
+		answers = slices.Insert(answers, 10, "n") // scripts, only offered where they can be isolated
 	}
 	if runtime.GOOS == "windows" {
 		answers = slices.Insert(answers, len(answers)-5, "n") // the screen

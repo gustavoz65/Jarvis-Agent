@@ -108,7 +108,7 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 			if err != nil {
 				return err
 			}
-			t, err := terminal.New(dir, processes)
+			t, err := terminal.New(dir, a.Config.Tools.TerminalLogins, processes)
 			if err != nil {
 				return err
 			}

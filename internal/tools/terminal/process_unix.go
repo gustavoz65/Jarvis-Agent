@@ -35,7 +35,7 @@ func launch(r *Run, home, command, cwd string) (group int, born string, err erro
 		return 0, "", err
 	}
 	cmd := exec.Command(r.shell, "-c", supervisor, "jarvis-process", r.shell, command, home, cwd) //nolint:gosec,noctx // judged by policy.go before; it must outlive the call
-	cmd.Dir, cmd.Env = cwd, environment(r.dir)
+	cmd.Dir, cmd.Env = cwd, r.environment()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return 0, "", err

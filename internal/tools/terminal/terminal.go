@@ -31,13 +31,15 @@ type Run struct {
 	shell     string
 	lang      syntax.LangVariant
 	processes *Processes
+	logins    bool
 }
 
 // Tools returns the terminal tools.
 func (r *Run) Tools() []tools.Tool { return []tools.Tool{r, &Manage{r.processes}} }
 
-// New confines the working directory to dir. Without a shell in the host the tools are not offered.
-func New(dir string, p *Processes) (*Run, error) {
+// New confines the working directory to dir. Without a shell in the host the tools are not offered. With
+// logins the programs find what the user configured for them, such as the accounts of git and gh.
+func New(dir string, logins bool, p *Processes) (*Run, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -46,7 +48,7 @@ func New(dir string, p *Processes) (*Run, error) {
 		return nil, fmt.Errorf("workspace: %w", err)
 	}
 	shell, lang := FindShell()
-	return &Run{abs, shell, lang, p}, nil
+	return &Run{abs, shell, lang, p, logins}, nil
 }
 
 // FindShell returns the shell that runs the commands, empty when there is none, and the language it
@@ -137,7 +139,7 @@ func (r *Run) Execute(ctx context.Context, c tools.Call) (tools.Result, error) {
 	defer cancel()
 	cmd := exec.CommandContext(cctx, r.shell, "-c", a.Command) //nolint:gosec // judged by policy.go before
 	cmd.Dir = dir
-	cmd.Env = environment(r.dir)
+	cmd.Env = r.environment()
 	var out tools.Capture
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = 3 * time.Second
@@ -169,15 +171,34 @@ func (r *Run) resolve(dir string) (string, error) {
 	return p, nil
 }
 
-// environment starts from nothing: the variables of this process hold credentials.
-func environment(home string) []string {
+// environment starts from nothing: the variables of this process hold credentials. The home directory is
+// the workspace, so that programs do not find the logins of the user, unless the user wants that.
+func (r *Run) environment() []string {
+	home, own := r.dir, ""
+	if r.logins {
+		own, _ = os.UserHomeDir()
+	}
+	if own != "" {
+		home = own
+	}
 	path := os.Getenv("PATH")
 	if path == "" {
 		path = "/usr/local/bin:/usr/bin:/bin"
 	}
 	env := []string{"PATH=" + path, "HOME=" + home, "TERM=dumb", "LANG=C.UTF-8", "PAGER=cat", "GIT_TERMINAL_PROMPT=0", "CI=1"}
+	if own != "" {
+		// Where programs keep their settings, and how they reach the keys that the system guards.
+		for _, name := range []string{"USER", "USERNAME", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK"} {
+			if v := os.Getenv(name); v != "" {
+				env = append(env, name+"="+v)
+			}
+		}
+	}
 	if onWindows { // without these its programs do not start, or do not know where to keep their files
-		env = append(env, "USERPROFILE="+home, "APPDATA="+filepath.Join(home, "AppData", "Roaming"), "LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"))
+		env = append(env, "USERPROFILE="+home)
+	}
+	if onWindows && own == "" {
+		env = append(env, "APPDATA="+filepath.Join(home, "AppData", "Roaming"), "LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"))
 	}
 	for _, name := range []string{"TZ", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)"} {
 		if v := os.Getenv(name); v != "" && (onWindows || name == "TZ") {

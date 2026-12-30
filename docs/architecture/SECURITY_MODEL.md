@@ -44,7 +44,8 @@ Desligado por padrão (`JARVIS_TERMINAL_ENABLED`). Quando ligado:
   aprovação.
 - Só uma lista curta de comandos de leitura roda sem aprovação.
 - O ambiente do processo filho é montado do zero: nenhuma variável do agente (chaves, URL do banco) é
-  herdada.
+  herdada. A pasta pessoal é o workspace, então `git` e `gh` não acham as contas do usuário. Só com
+  `JARVIS_TERMINAL_LOGINS=true`, que o `jarvis setup` pergunta, eles usam a pasta pessoal de verdade.
 - Diretório de trabalho preso ao workspace, grupo de processos próprio morto no cancelamento, saída
   limitada.
 

@@ -139,7 +139,7 @@ func TestExecution(t *testing.T) {
 	if err := os.Symlink("/", filepath.Join(dir, "out")); err != nil {
 		t.Fatal(err)
 	}
-	r, err := New(dir, nil)
+	r, err := New(dir, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +148,22 @@ func TestExecution(t *testing.T) {
 	}
 	if out, _ := run(t, r, args{Command: "env; cd ~ && test . -ef " + "\"$OLDPWD\" && echo at home"}); strings.Contains(out, "nvapi") || !strings.Contains(out, "at home") {
 		t.Errorf("environment: %s", out)
+	}
+	own := filepath.Join(t.TempDir(), "home-of-the-user")
+	if err := os.Mkdir(own, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(map[bool]string{false: "HOME", true: "USERPROFILE"}[onWindows], own)
+	t.Setenv("SSH_AUTH_SOCK", "agent-of-the-user")
+	if out, _ := run(t, r, args{Command: "env"}); strings.Contains(out, "agent-of-the-user") || strings.Contains(out, "home-of-the-user") {
+		t.Errorf("a command found the logins of the user: %s", out)
+	}
+	open, err := New(dir, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := run(t, open, args{Command: "env; cd ~ && pwd"}); strings.Contains(out, "nvapi") || !strings.Contains(out, "agent-of-the-user") || strings.Count(out, "home-of-the-user") < 2 {
+		t.Errorf("a command that may use the logins: %s", out)
 	}
 	if _, err := run(t, r, args{Command: "ls", Dir: "out/etc"}); err == nil {
 		t.Error("a link led the working directory out of the workspace")
@@ -161,7 +177,7 @@ func TestExecution(t *testing.T) {
 }
 
 func TestStoppingKillsTheWholeTree(t *testing.T) {
-	r, err := New(t.TempDir(), nil)
+	r, err := New(t.TempDir(), false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

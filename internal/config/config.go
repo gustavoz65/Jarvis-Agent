@@ -106,6 +106,7 @@ type Agent struct {
 type Tools struct {
 	Workspace       string
 	TerminalEnabled bool
+	TerminalLogins  bool   // commands find the accounts of the user in git, gh and other programs
 	CodeSandbox     string // empty leaves out the tool that runs scripts
 	CodeImage       string // of the docker sandbox
 	Search          Search
@@ -209,6 +210,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		Tools: Tools{
 			Workspace:       r.str("JARVIS_WORKSPACE", ""),
 			TerminalEnabled: r.boolean("JARVIS_TERMINAL_ENABLED", false),
+			TerminalLogins:  r.boolean("JARVIS_TERMINAL_LOGINS", false),
 			CodeSandbox:     r.str("JARVIS_CODE_SANDBOX", ""),
 			CodeImage:       r.str("JARVIS_CODE_IMAGE", "python:3.13-slim"),
 			Search:          Search{r.str("JARVIS_SEARCH_PROVIDER", ""), r.str("JARVIS_SEARCH_URL", ""), Secret(r.str("JARVIS_SEARCH_API_KEY", ""))},

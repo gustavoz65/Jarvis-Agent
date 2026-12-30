@@ -451,7 +451,7 @@ func (w *wizard) tools(ctx context.Context) error {
 		return err
 	}
 	delete(w.set, "JARVIS_WORKSPACE")
-	terminal := false
+	terminal, logins := false, false
 	if dir != "none" {
 		if dir, err = filepath.Abs(expandHome(dir)); err == nil {
 			err = os.MkdirAll(dir, 0o750)
@@ -467,7 +467,13 @@ func (w *wizard) tools(ctx context.Context) error {
 			return err
 		}
 	}
-	w.set["JARVIS_TERMINAL_ENABLED"] = strconv.FormatBool(terminal)
+	if terminal {
+		if logins, err = w.yes(ctx, tr("May those commands use your logins of git, gh and other programs? It needs that to send code to GitHub. You still approve each command.",
+			"Esses comandos podem usar os seus logins do git, do gh e de outros programas? Ele precisa disso para enviar código ao GitHub. Você continua aprovando cada comando."), w.set["JARVIS_TERMINAL_LOGINS"] == "true"); err != nil {
+			return err
+		}
+	}
+	w.set["JARVIS_TERMINAL_ENABLED"], w.set["JARVIS_TERMINAL_LOGINS"] = strconv.FormatBool(terminal), strconv.FormatBool(logins)
 	if err := w.sandbox(ctx); err != nil {
 		return err
 	}

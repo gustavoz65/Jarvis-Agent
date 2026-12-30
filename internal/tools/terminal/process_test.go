@@ -34,7 +34,7 @@ func newBench(t *testing.T, state string) *bench {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := New(t.TempDir(), p)
+	r, err := New(t.TempDir(), false, p)
 	if err != nil {
 		t.Fatal(err)
 	}
