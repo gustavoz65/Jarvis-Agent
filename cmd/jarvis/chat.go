@@ -294,6 +294,7 @@ func chatCommands() [][2]string {
 		{tr("/profile", "/perfil"), tr("how it treats you, and your city", "como ele trata você, e a sua cidade")},
 		{tr("/forget", "/esquecer"), tr("erase what it remembers and the earlier conversations", "apaga o que ele lembra e as conversas antigas")},
 		{tr("/voice", "/voz"), tr("speak the answers aloud, or stop", "fala as respostas em voz alta, ou para de falar")},
+		{tr("/full", "/acesso"), tr("full access: run actions without asking, except destructive ones; again turns it off", "acesso total: roda as ações sem perguntar, menos as destrutivas; de novo desliga")},
 		{tr("/board", "/quadro"), tr("the work in progress and what waits for you; /board 3 opens a card", "o trabalho em andamento e o que espera você; /quadro 3 abre um cartão")},
 		{tr("/tools", "/ferramentas"), tr("list what it can use", "lista o que ele pode usar")},
 		{tr("/help", "/ajuda"), tr("show this", "mostra esta lista")},
@@ -343,6 +344,9 @@ func chat(ctx context.Context, env environment, args []string) error {
 		if err := c.resumeLast(ctx); err != nil {
 			return err
 		}
+	}
+	if on, _ := env.lookup(fullAccessSetting); on == "true" {
+		c.fullAccess = true
 	}
 	if on, _ := env.lookup(speakSetting); on == "true" && c.rich {
 		if c.voice, err = newAloud(env); err != nil {
@@ -398,6 +402,8 @@ func chat(ctx context.Context, env environment, args []string) error {
 				run = c.forget
 			case "/voice", "/voz":
 				run = c.toggleVoice
+			case "/full", "/acesso":
+				run = c.toggleFullAccess
 			}
 			if words := strings.Fields(line); line == "/tools" || line == "/ferramentas" {
 				run = c.listTools
@@ -475,8 +481,11 @@ type chatter struct {
 	api     *remote
 	session string
 	voice   *aloud // nil while the answers are only written
-	settled func() // moves the greeting out of the way
-	tokens  int64  // of this conversation
+	// fullAccess answers the approvals of what is not destructive; effects is each tool's, once needed.
+	fullAccess bool
+	effects    map[string]permissions.Effect
+	settled    func() // moves the greeting out of the way
+	tokens     int64  // of this conversation
 	*console
 }
 
@@ -661,6 +670,13 @@ func (c *chatter) approve(ctx context.Context, run string) error {
 		}
 		if a.Kind == permissions.QuestionAsked {
 			if err := c.answer(ctx, a.Approval); err != nil {
+				return err
+			}
+			continue
+		}
+		if c.autoApproves(ctx, a.ToolID) {
+			c.printf("  %s %s\n", soft.Render("✓"), muted.Render(tr("approved by full access: ", "aprovado pelo acesso total: ")+printable(toolName(a.ToolID))))
+			if err := c.api.call(ctx, http.MethodPost, "/v1/approvals/"+a.ID.String(), map[string]string{"decision": "approve"}, nil); err != nil {
 				return err
 			}
 			continue
