@@ -55,6 +55,7 @@ type Service struct {
 	Store Store
 	Log   *slog.Logger
 	Now   func() time.Time
+	Zone  func(ctx context.Context, user uuid.UUID) string // the time zone of a user, or nothing; may be nil
 }
 
 const maxSchedules = 100
@@ -79,6 +80,9 @@ func (s *Service) Create(ctx context.Context, user uuid.UUID, r Request) (Schedu
 	}
 	if reason, ok := security.CheckPersistent(r.Prompt); !ok {
 		return Schedule{}, apperr.Invalidf("this prompt cannot be scheduled: %s", reason)
+	}
+	if r.Timezone == "" && s.Zone != nil {
+		r.Timezone = s.Zone(ctx, user)
 	}
 	if r.Timezone == "" {
 		r.Timezone = "UTC"

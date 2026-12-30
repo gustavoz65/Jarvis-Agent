@@ -585,7 +585,9 @@ func TestContextOverflowCompactsAndContinues(t *testing.T) {
 
 type recall string
 
-func (r recall) Recall(context.Context, uuid.UUID, string) (string, error) { return string(r), nil }
+func (r recall) Recall(context.Context, permissions.Principal, string) (string, error) {
+	return string(r), nil
+}
 
 func TestRecallGoesToTheMessageNotThePrompt(t *testing.T) {
 	t.Parallel()

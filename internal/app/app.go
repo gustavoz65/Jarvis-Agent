@@ -36,6 +36,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
 	httptransport "github.com/gustavoz65/jarvis-agent/internal/transport/http"
 	"github.com/gustavoz65/jarvis-agent/internal/vault"
+	"github.com/gustavoz65/jarvis-agent/internal/weather"
 	"github.com/gustavoz65/jarvis-agent/migrations"
 )
 
@@ -59,6 +60,7 @@ type App struct {
 	Board       *board.Service
 	Vault       *vault.Service
 	Connections *connections.Service
+	Weather     *weather.Service
 
 	closers []func()
 }
@@ -121,7 +123,10 @@ func (a *App) build(ctx context.Context) error {
 	a.onClose(library.Close)
 	a.Skills = skills.NewService(a.Store, library)
 	a.Devices = &devices.Service{Store: a.Store}
-	a.Schedules = &scheduler.Service{Store: a.Store, Log: a.Log, Now: time.Now}
+	a.Schedules = &scheduler.Service{Store: a.Store, Log: a.Log, Now: time.Now, Zone: func(ctx context.Context, id uuid.UUID) string {
+		u, _ := a.Store.User(ctx, id)
+		return u.Preferences[identity.TimeZone]
+	}}
 	a.Vault = &vault.Service{Store: a.Store}
 	if key := cfg.Tools.VaultKey.Reveal(); key != "" {
 		if a.Vault.Box, err = security.NewBox(key); err != nil {
@@ -130,6 +135,7 @@ func (a *App) build(ctx context.Context) error {
 	}
 	a.Connections = connections.New(connections.Options{Store: a.Store, Box: a.Vault.Box, Local: cfg.Tools.LocalServices, Version: Version, Log: a.Log})
 	a.onClose(a.Connections.Close)
+	a.Weather = &weather.Service{HTTP: &http.Client{}, Base: cfg.Tools.WeatherURL}
 	a.Board = &board.Service{Store: a.Store, Log: a.Log, MaxRunning: cfg.Tools.BoardWorkers}
 	registry := tools.NewRegistry() // filled below: delegation needs the engine, which needs the registry
 	prompt := &agent.PromptBuilder{Name: cfg.Agent.Name, Now: time.Now, Sections: []agent.PromptSection{a.abilitySection, a.connectionSection, a.memorySection, a.skillSection}}
@@ -137,7 +143,7 @@ func (a *App) build(ctx context.Context) error {
 	broker := agent.NewBroker()
 	me := owner()
 	engine := agent.New(agent.Deps{
-		Store: a.Store, Provider: provider, Registry: registry, Prompt: prompt, Recaller: a.Memory, Broker: broker, Log: a.Log, Metrics: metrics,
+		Store: a.Store, Provider: provider, Registry: registry, Prompt: prompt, Recaller: background{a}, Broker: broker, Log: a.Log, Metrics: metrics,
 		Executor:  tools.NewExecutor(registry, a.Store, cfg.Agent.ApprovalTTL, a.Log, metrics),
 		Compactor: &contextwindow.Compactor{Provider: provider, Model: cfg.LLM.SummaryModel, Window: cfg.LLM.ContextWindow, Reserve: cfg.LLM.MaxOutputTokens},
 	}, agent.Config{Owner: me, Lease: cfg.Worker.Lease, RunTimeout: cfg.Agent.RunTimeout, Slice: cfg.Agent.Slice,
@@ -153,7 +159,7 @@ func (a *App) build(ctx context.Context) error {
 		Handlers: map[string]tasks.Handler{tasks.KindPrompt: prompter.Handle, board.KindCard: (&board.Worker{Board: a.Board, Users: a.Store, Prompter: prompter}).Handle}}
 	a.Service = api.New(api.Deps{
 		Accounts: a.Store, Conversations: a.Store, Permissions: a.Store, Memory: a.Memory,
-		Tasks: a.Store, Schedules: a.Schedules, Board: a.Board, Vault: a.Vault, Connections: a.Connections, Skills: a.Skills, Devices: a.Devices, Sessions: sessions, Runner: a.Runner, Broker: broker,
+		Tasks: a.Store, Schedules: a.Schedules, Board: a.Board, Vault: a.Vault, Connections: a.Connections, Weather: a.Weather, Skills: a.Skills, Devices: a.Devices, Sessions: sessions, Runner: a.Runner, Broker: broker,
 		Limits: api.Limits{MaxIterations: cfg.Agent.MaxIterations, TokenBudget: cfg.Agent.TokenBudget},
 		Log:    a.Log, Metrics: metrics, Limiter: api.NewLimiter(cfg.HTTP.RequestsPerMin),
 	})
@@ -188,6 +194,26 @@ func (a *App) buildMemory(ctx context.Context) error {
 	}
 	a.Memory = memory.NewService(a.Store, vectors, embedder, a.Log)
 	return nil
+}
+
+// background is what the agent knows when it reads a message: the hour where the user is, and the memories
+// about the subject. The instructions of the session have only its date, which stays the same all day.
+type background struct{ *App }
+
+func (b background) Recall(ctx context.Context, p permissions.Principal, message string) (string, error) {
+	u, err := b.Store.User(ctx, p.UserID)
+	if err != nil {
+		return "", err
+	}
+	text := "<now>" + time.Now().In(u.Location()).Format("Monday, 2006-01-02 15:04 (-07:00)") + "</now>"
+	if !slices.Contains(p.Permissions, permissions.MemoryRead) {
+		return text, nil
+	}
+	found, err := b.Memory.Recall(ctx, p.UserID, message)
+	if err != nil {
+		b.Log.WarnContext(ctx, "memory recall failed; going on without it", "err", err)
+	}
+	return strings.TrimSpace(text + "\n" + found), nil
 }
 
 func (a *App) memorySection(ctx context.Context, u identity.User, s conversation.Session) (string, error) {

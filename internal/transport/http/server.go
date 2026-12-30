@@ -57,6 +57,7 @@ type route struct {
 
 var accountRoutes = []route{
 	{"GET /v1/me", api.OpMe, decode[api.Empty], encode(200)},
+	{"GET /v1/weather", api.OpWeather, decode[api.WeatherRequest], encode(200)},
 	{"PUT /v1/me/preferences", api.OpSetPreferences, decode[api.PreferencesRequest], encode(200)},
 	{"GET /v1/admin/emergency-stop", api.OpEmergencyStatus, decode[api.Empty], encode(200)},
 	{"PUT /v1/admin/emergency-stop", api.OpSetEmergencyStop, decode[api.EmergencyStop], encode(200)},

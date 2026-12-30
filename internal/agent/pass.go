@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -195,17 +194,18 @@ func (p *pass) exhausted() string {
 	}
 }
 
-// recall attaches relevant memories to the message that started the run, once.
+// recall attaches what is relevant to the message that started the run, once. It stays as it is from then
+// on, so that the provider can cache the conversation.
 func (p *pass) recall(ctx context.Context) error {
 	last := &p.messages[len(p.messages)-1]
-	if p.engine.Recaller == nil || !slices.Contains(p.principal.Permissions, permissions.MemoryRead) || p.run.Iterations > 0 || last.Role != llm.RoleUser || last.Kind != conversation.KindMessage || last.Context != "" {
+	if p.engine.Recaller == nil || p.run.Iterations > 0 || last.Role != llm.RoleUser || last.Kind != conversation.KindMessage || last.Context != "" {
 		return nil
 	}
 	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	text, err := p.engine.Recaller.Recall(rctx, p.run.UserID, last.Content)
+	text, err := p.engine.Recaller.Recall(rctx, p.principal, last.Content)
 	if err != nil {
-		p.log.WarnContext(ctx, "memory recall failed; going on without it", "err", err)
+		p.log.WarnContext(ctx, "recall failed; going on without it", "err", err)
 		return nil
 	}
 	if text == "" {

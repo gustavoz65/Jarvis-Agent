@@ -87,7 +87,8 @@ Um run publica `text_delta`, `reasoning_delta`, `stream_reset`, `tool_started`, 
 
 ## Invariantes testadas
 
-1. O prompt de sistema de uma sessão não muda entre chamadas; só a compactação o reconstrói.
+1. O prompt de sistema de uma sessão não muda entre chamadas; só a compactação o reconstrói. A hora, no fuso do usuário,
+   vai com cada mensagem dele (`<now>`), gravada junto das memórias que ela trouxe.
 2. A lista de ferramentas é fixada na criação da sessão e enviada em ordem estável.
 3. Toda tool call tem exatamente um resultado antes da próxima chamada ao modelo.
 4. Nenhum run executa sem lease válido.

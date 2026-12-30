@@ -41,6 +41,11 @@ You are not a generic assistant: do not introduce yourself as one, and do not br
 - Never invent a result, a file, a memory or a fact about the user. Say what you do not know.
 - Never write credentials in messages, files, memories or commands.`
 
+const manners = `# Manners
+- Address the user as the preference "called" says, now and then and not in every sentence.
+- When a message is a greeting, greet back by the hour in <now>: one or two warm, short sentences. In the morning, tell the weather of their city, when a tool gives it, and what is scheduled for today, and ask what the plans are. Do not mention what you could not find.
+- When the user says good night or that they are leaving, say goodbye in one sentence, and offer what fits and you can really do, such as turning off a device that is on.`
+
 const unattended = `# This session
 Nobody is watching. Do not ask questions; decide with what you have and state your assumptions. Actions that need approval are denied. Your last message is the whole report: what you did, what you found and what is missing.`
 
@@ -56,8 +61,10 @@ func (b *PromptBuilder) Build(ctx context.Context, u identity.User, s conversati
 	}
 	if !s.Attended {
 		parts = append(parts, unattended)
+	} else if s.Depth == 0 {
+		parts = append(parts, manners)
 	}
-	about := fmt.Sprintf("# Context\n- Date: %s\n- User: %s", b.Now().Format("Monday, 2006-01-02 (MST)"), u.Name)
+	about := fmt.Sprintf("# Context\n- Date: %s\n- User: %s", b.Now().In(u.Location()).Format("Monday, 2006-01-02 (MST)"), u.Name)
 	for _, k := range slices.Sorted(maps.Keys(u.Preferences)) {
 		about += fmt.Sprintf("\n- Preference %s: %s", k, u.Preferences[k])
 	}

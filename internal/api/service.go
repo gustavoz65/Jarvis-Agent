@@ -19,6 +19,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
 	"github.com/gustavoz65/jarvis-agent/internal/skills"
 	"github.com/gustavoz65/jarvis-agent/internal/vault"
+	"github.com/gustavoz65/jarvis-agent/internal/weather"
 )
 
 // AccountStore is what account and administration operations need.
@@ -40,6 +41,7 @@ type Deps struct {
 	Board         *board.Service
 	Vault         *vault.Service
 	Connections   *connections.Service
+	Weather       *weather.Service
 	Skills        *skills.Service
 	Devices       *devices.Service
 	Sessions      *agent.SessionFactory
@@ -78,6 +80,7 @@ type binding struct {
 const (
 	OpMe               Operation = "me"
 	OpSetPreferences   Operation = "set_preferences"
+	OpWeather          Operation = "weather"
 	OpEmergencyStatus  Operation = "emergency_status"
 	OpSetEmergencyStop Operation = "set_emergency_stop"
 )
@@ -86,6 +89,7 @@ func (s *Service) accountOperations() map[Operation]binding {
 	return map[Operation]binding{
 		OpMe:               {identity.ScopeAgent, operation(s.me)},
 		OpSetPreferences:   {identity.ScopeManage, operation(s.setPreferences)},
+		OpWeather:          {identity.ScopeAgent, operation(s.weather)},
 		OpEmergencyStatus:  {identity.ScopeAgent, operation(s.emergencyStatus)},
 		OpSetEmergencyStop: {identity.ScopeAdmin, operation(s.setEmergencyStop)},
 	}
@@ -114,6 +118,21 @@ func (s *Service) Endpoints() Endpoints {
 
 func (s *Service) me(_ context.Context, c identity.Caller, _ Empty) (identity.User, error) {
 	return c.User, nil
+}
+
+// WeatherRequest names a city. Without one, it is that of the user.
+type WeatherRequest struct {
+	Place string `query:"place" json:"-"`
+}
+
+func (s *Service) weather(ctx context.Context, c identity.Caller, r WeatherRequest) (weather.Report, error) {
+	if r.Place == "" {
+		r.Place = c.User.Preferences[identity.Place]
+	}
+	if r.Place == "" || len(r.Place) > 200 {
+		return weather.Report{}, apperr.Invalidf("say a city, or keep one in the preference %q", identity.Place)
+	}
+	return s.Weather.At(ctx, r.Place)
 }
 
 // PreferencesRequest replaces the user's preferences.

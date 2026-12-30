@@ -1,11 +1,15 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/gustavoz65/jarvis-agent/internal/board"
+	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/memory"
 	"github.com/gustavoz65/jarvis-agent/internal/scheduler"
 	"github.com/gustavoz65/jarvis-agent/internal/security"
@@ -18,6 +22,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/tools/session"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/terminal"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/web"
+	"github.com/gustavoz65/jarvis-agent/internal/weather"
 )
 
 // registerTools fills the registry with what this process is configured to offer.
@@ -28,6 +33,10 @@ func (a *App) registerTools(r *tools.Registry, extra ...tools.Tool) error {
 	list = append(list, a.Devices.Tools()...)
 	list = append(list, a.Connections.Tools()...)
 	list = append(list, &scheduler.Tool{Service: a.Schedules})
+	list = append(list, &weather.Tool{Service: a.Weather, Home: func(ctx context.Context, id uuid.UUID) (string, error) {
+		u, err := a.Store.User(ctx, id)
+		return u.Preferences[identity.Place], err
+	}})
 	list = append(list, extra...)
 	fetch := web.NewFetch(security.PublicTransport(10 * time.Second))
 	list = append(list, fetch)

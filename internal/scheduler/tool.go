@@ -23,7 +23,7 @@ func (*Tool) Definition() tools.Definition {
 			"name":{"type":"string","maxLength":100},
 			"prompt":{"type":"string","maxLength":20000},
 			"schedule":{"type":"string","description":"\"30m\" for once in 30 minutes, \"every 2h\", a cron expression such as \"0 9 * * 1-5\", or a date and time such as 2027-01-31T09:00"},
-			"timezone":{"type":"string","description":"IANA name such as America/Sao_Paulo; default UTC. Ask the user when it matters and you do not know it"},
+			"timezone":{"type":"string","description":"IANA name such as America/Sao_Paulo. The default is the preference time_zone of the user, or UTC when there is none; then ask the user, if it matters"},
 			"tools":{"type":"array","items":{"type":"string"},"description":"Limit the work to these tools, by dotted ID; default is all"}}}`}
 }
 

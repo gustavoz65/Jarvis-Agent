@@ -116,6 +116,7 @@ type Tools struct {
 	VaultKey        Secret // empty keeps the vault closed
 	LocalServices   bool   // connections may run programs and reach the network of this machine
 	SkillDirs       []string
+	WeatherURL      string // another server of Open-Meteo
 	StateDir        string // files that belong to this host, such as the output of background processes
 	BoardWorkers    int    // cards of a user in progress at once; zero leaves every card to the user
 }
@@ -226,6 +227,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			VaultKey:       Secret(r.str("JARVIS_VAULT_KEY", "")),
 			LocalServices:  r.boolean("JARVIS_CONNECTIONS_LOCAL", false),
 			SkillDirs:      r.list("JARVIS_SKILL_DIRS"),
+			WeatherURL:     r.str("JARVIS_WEATHER_URL", ""),
 			StateDir:       r.str("JARVIS_STATE_DIR", filepath.Join(os.TempDir(), fmt.Sprintf("jarvis-%d", os.Getuid()))),
 			BoardWorkers:   r.intRange("JARVIS_BOARD_WORKERS", 2, 0, 32),
 		},

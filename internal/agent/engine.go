@@ -21,6 +21,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/llm"
 	"github.com/gustavoz65/jarvis-agent/internal/observability"
+	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
@@ -44,9 +45,9 @@ type Store interface {
 	AppendEvent(ctx context.Context, run uuid.UUID, kind string, data any) error
 }
 
-// Recaller finds memories relevant to a message.
+// Recaller finds what the agent should know when it reads a message, such as relevant memories.
 type Recaller interface {
-	Recall(ctx context.Context, user uuid.UUID, query string) (string, error)
+	Recall(ctx context.Context, p permissions.Principal, message string) (string, error)
 }
 
 // Config bounds every run.

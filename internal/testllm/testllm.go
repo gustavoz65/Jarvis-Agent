@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 type Message struct {
 	Role       string `json:"role"`
 	Content    string `json:"content"`
+	Now        string `json:"-"` // the hour that came with it, which is not in Content
 	ToolCallID string `json:"tool_call_id"`
 	ToolCalls  []struct {
 		ID       string `json:"id"`
@@ -98,6 +100,8 @@ func (s *Server) Seen() []Request {
 	return append([]Request(nil), s.seen...)
 }
 
+var clock = regexp.MustCompile(`\n\n<now>([^<]*)</now>`)
+
 // New starts a server that answers with think, which may be called concurrently.
 func New(t testing.TB, think func(Request) Reply) *Server {
 	s := &Server{}
@@ -107,6 +111,12 @@ func New(t testing.TB, think func(Request) Reply) *Server {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+		for i, m := range req.Messages {
+			if at := clock.FindStringSubmatchIndex(m.Content); at != nil {
+				req.Messages[i].Now = m.Content[at[2]:at[3]]
+				req.Messages[i].Content = m.Content[:at[0]] + m.Content[at[1]:]
+			}
 		}
 		s.mu.Lock()
 		s.seen = append(s.seen, req)

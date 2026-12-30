@@ -31,6 +31,13 @@ const (
 // AllScopes is what the owner's own token normally has.
 var AllScopes = []Scope{ScopeAgent, ScopeApprovals, ScopeManage, ScopeAdmin}
 
+// Preferences that the agent itself understands. The others only reach the model.
+const (
+	Called   = "called"    // how to address the user, such as sir or a name
+	Place    = "place"     // the city, as "Cuiabá, Mato Grosso, Brasil"
+	TimeZone = "time_zone" // as "America/Cuiaba"
+)
+
 // User is a person served by the agent.
 type User struct {
 	ID          uuid.UUID         `json:"id"`
@@ -38,6 +45,16 @@ type User struct {
 	Permissions []string          `json:"permissions"` // tool permissions, e.g. fs:read
 	Preferences map[string]string `json:"preferences"`
 	CreatedAt   time.Time         `json:"created_at"`
+}
+
+// Location is the time zone of the user, or else the one of this machine.
+func (u User) Location() *time.Location {
+	if name := u.Preferences[TimeZone]; name != "" {
+		if loc, err := time.LoadLocation(name); err == nil {
+			return loc
+		}
+	}
+	return time.Local
 }
 
 // Token is an API credential. The secret itself is never stored.
