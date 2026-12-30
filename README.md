@@ -108,6 +108,9 @@ Dentro da conversa, `/` mostra os comandos:
 | 2. Tudo nesta máquina | O Jarvis sobe um contêiner PostgreSQL | O Jarvis sobe um contêiner Ollama e baixa o modelo, ou você cola uma chave |
 | 3. Servidor | Só o endereço de um Jarvis que já está no ar, e um token | |
 
+Com o Jarvis já configurado, ele pergunta antes se você quer passar por tudo ou mudar só o modelo, só as ferramentas ou
+só imagens e voz. Enter mantém o que está gravado.
+
 As credenciais vão para o cofre de senhas do sistema (Keychain, Credential Manager ou Secret Service).
 Onde ele não existe, ficam em um arquivo que só o seu usuário lê, e o setup avisa. Uma variável de
 ambiente sempre vale mais que o que foi gravado.

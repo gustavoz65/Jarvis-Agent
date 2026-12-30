@@ -100,13 +100,33 @@ func (w *wizard) run(ctx context.Context) error {
 
 // start asks where the processing and the data will be.
 func (w *wizard) start(ctx context.Context) (func(context.Context) error, error) {
+	if w.set["DATABASE_URL"] != "" && w.set["JARVIS_URL"] == "" {
+		w.options([]string{
+			tr("Go through everything.", "Passar por tudo."),
+			tr("Change only the model.", "Mudar só o modelo."),
+			tr("Change only the tools: files, commands, web, browser and screen.", "Mudar só as ferramentas: arquivos, comandos, web, navegador e tela."),
+			tr("Change only pictures and voice.", "Mudar só imagens e voz."),
+		})
+		choice, err := w.choose(ctx, tr("Which one?", "Qual?"), "1", "1", "2", "3", "4")
+		if err != nil {
+			return nil, err
+		}
+		switch choice {
+		case "2":
+			return w.modelAgain, nil
+		case "3":
+			return func(ctx context.Context) error { return w.again(ctx, w.tools) }, nil
+		case "4":
+			return func(ctx context.Context) error { return w.again(ctx, w.media) }, nil
+		}
+	}
 	w.options([]string{
 		tr("Your own services: you paste the database connection and the key of the model.", "Seus serviços: você cola a conexão do banco e a chave do modelo."),
 		tr("All on this machine: Docker runs the database, and the model too if you want.", "Tudo nesta máquina: o Docker roda o banco, e também o modelo se você quiser."),
 		tr("A Jarvis server that is already running.", "Um servidor Jarvis que já está no ar."),
 	})
 	def := "1"
-	if strings.Contains(w.set["JARVIS_CONTAINERS"], databaseContainer) {
+	if w.keepsData() {
 		def = "2"
 	} else if w.set["JARVIS_URL"] != "" {
 		def = "3"
@@ -238,12 +258,37 @@ func (w *wizard) allLocal(ctx context.Context) error {
 func (w *wizard) here(ctx context.Context, database, model func(context.Context) error) error {
 	delete(w.set, "JARVIS_URL")
 	delete(w.set, "JARVIS_TOKEN")
-	for _, step := range []func(context.Context) error{database, model, w.tools, w.user} {
+	return inOrder(ctx, database, model, w.tools, w.media, w.user)
+}
+
+func inOrder(ctx context.Context, steps ...func(context.Context) error) error {
+	for _, step := range steps {
 		if err := step(ctx); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// again repeats one step. The user may need another permission for what it turned on.
+func (w *wizard) again(ctx context.Context, step func(context.Context) error) error {
+	if w.keepsData() {
+		return inOrder(ctx, w.localDatabase, step, w.user)
+	}
+	return inOrder(ctx, step, w.user)
+}
+
+func (w *wizard) modelAgain(ctx context.Context) error {
+	if !w.keepsData() {
+		return w.model(ctx)
+	}
+	w.forgetContainer(modelContainer)
+	return w.localModel(ctx)
+}
+
+// keepsData tells that the database is in a container of this machine.
+func (w *wizard) keepsData() bool {
+	return strings.Contains(w.set["JARVIS_CONTAINERS"], databaseContainer)
 }
 
 func (w *wizard) database(ctx context.Context) error {
@@ -297,7 +342,15 @@ func (w *wizard) localModel(ctx context.Context) error {
 			"Nesta máquina, com o Ollama. Nada sai dela, mas precisa de memória, é mais lento sem placa de vídeo e baixa uns 10 GB."),
 		tr("From a service, with a key. Only the data stays here.", "De um serviço, com uma chave. Só os dados ficam aqui."),
 	})
-	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), "1", "1", "2")
+	def, stored := "1", "qwen3:8b"
+	switch w.set["JARVIS_LLM_PROVIDER"] {
+	case "":
+	case "ollama":
+		stored = or(w.set["JARVIS_LLM_MODEL"], stored)
+	default:
+		def = "2"
+	}
+	choice, err := w.choose(ctx, tr("Which one?", "Qual?"), def, "1", "2")
 	if err != nil {
 		return err
 	}
@@ -319,7 +372,7 @@ func (w *wizard) localModel(ctx context.Context) error {
 	for {
 		w.say("%s", tr("qwen3:8b takes 5 GB of disk and about 10 GB of memory; qwen3:4b, about half. Others are in ollama.com/library; it must support tools.",
 			"O qwen3:8b ocupa 5 GB de disco e uns 10 GB de memória; o qwen3:4b, cerca de metade. Outros estão em ollama.com/library; precisa aceitar ferramentas (tools)."))
-		name, err := w.text(ctx, tr("Model:", "Modelo:"), "qwen3:8b")
+		name, err := w.text(ctx, tr("Model:", "Modelo:"), stored)
 		if err != nil {
 			return err
 		}
@@ -327,12 +380,15 @@ func (w *wizard) localModel(ctx context.Context) error {
 		if err = pullModel(ctx, name, w.interactive()); err == nil {
 			err = w.testModel(ctx)
 		}
-		if err == nil {
+		if err == nil || errors.Is(err, errSkipped) {
 			return nil
 		}
-		w.failed(err)
+		w.failed(explained(err))
 	}
 }
+
+// errSkipped tells that the user did not wait for the end of the test.
+var errSkipped = errors.New("skipped")
 
 // testModel sends one short message with the answers so far.
 func (w *wizard) testModel(ctx context.Context) error {
@@ -353,14 +409,31 @@ func (w *wizard) testModel(ctx context.Context) error {
 	w.rest()
 	if test.Err() != nil && ctx.Err() == nil {
 		w.say("%s", tr("Test skipped.", "Teste pulado."))
-		return nil
+		return errSkipped
 	}
 	if err == nil {
 		w.say("%s", tr("The model answered.", "O modelo respondeu."))
-	} else if kind := llm.KindOf(err); kind != "" {
+	}
+	return err
+}
+
+// explained says what the failure of a model means.
+func explained(err error) error {
+	if kind := llm.KindOf(err); kind != "" {
 		return modelProblem(kind, err.Error())
 	}
 	return err
+}
+
+// suggested is the stored model, or the first suggestion that did not fail yet. It is empty when there is
+// no other.
+func suggested(stored string, suggestions, failed []string) string {
+	for _, m := range append([]string{stored}, suggestions...) {
+		if m != "" && !slices.Contains(failed, m) {
+			return m
+		}
+	}
+	return ""
 }
 
 func (w *wizard) withDatabase(ctx context.Context, f func(*postgres.Store) error) error {
@@ -384,21 +457,28 @@ func (w *wizard) model(ctx context.Context) error {
 		tr("Ollama on this machine. Nothing leaves it.", "Ollama nesta máquina. Nada sai dela."),
 		tr("Another service compatible with the OpenAI API.", "Outro serviço compatível com a API da OpenAI."),
 	})
+	providers := []string{"nvidia", "ollama", "openai"}
+	var failed []string
 	for {
-		choice, err := w.choose(ctx, tr("Which one?", "Qual?"), "1", "1", "2", "3")
+		before, stored := w.set["JARVIS_LLM_PROVIDER"], w.set["JARVIS_LLM_MODEL"]
+		def := strconv.Itoa(max(slices.Index(providers, before), 0) + 1)
+		choice, err := w.choose(ctx, tr("Which one?", "Qual?"), def, "1", "2", "3")
 		if err != nil {
 			return err
 		}
-		var model string
+		if choice != def || before == "" {
+			stored = ""
+		}
+		var suggestions []string
 		switch choice {
 		case "1":
 			w.set["JARVIS_LLM_PROVIDER"] = "nvidia"
-			model = "moonshotai/kimi-k3.1-pro"
+			suggestions = []string{"moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b", "z-ai/glm-5.3-flash"}
 			w.say("%s", tr("Every model of build.nvidia.com/models works here by its name. The big ones think longer; the flash ones answer sooner.", "Qualquer modelo de build.nvidia.com/models serve, pelo nome. Os grandes pensam mais; os flash respondem antes."))
 			err = w.credential(ctx, "NVIDIA_API_KEY", tr("Key:", "Chave:"))
 		case "2":
 			w.set["JARVIS_LLM_PROVIDER"] = "ollama"
-			model = "qwen3:8b"
+			suggestions = []string{"qwen3:8b"}
 			w.set["JARVIS_LLM_CONTEXT_WINDOW"], w.set["JARVIS_LLM_MAX_OUTPUT_TOKENS"] = strconv.Itoa(localWindow), "8192"
 			w.say(tr("Start it with OLLAMA_CONTEXT_LENGTH=%d; its default is too small for an agent.", "Inicie o Ollama com OLLAMA_CONTEXT_LENGTH=%d; o padrão dele é pequeno demais para um agente."), localWindow)
 			w.set["OLLAMA_BASE_URL"], err = w.text(ctx, tr("Address:", "Endereço:"), or(w.set["OLLAMA_BASE_URL"], "http://localhost:11434/v1"))
@@ -411,18 +491,25 @@ func (w *wizard) model(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if w.set["JARVIS_LLM_MODEL"], err = w.text(ctx, tr("Model:", "Modelo:"), model); err != nil {
+		if w.set["JARVIS_LLM_MODEL"], err = w.text(ctx, tr("Model:", "Modelo:"), or(suggested(stored, suggestions, failed), stored)); err != nil {
 			return err
 		}
 		test, err := w.yes(ctx, tr("Send one short message to test it?", "Mandar uma mensagem curta para testar?"), true)
 		if err != nil || !test {
 			return err
 		}
+		question := tr("Change the answers?", "Mudar as respostas?")
 		if err = w.testModel(ctx); err == nil {
 			return nil
+		} else if errors.Is(err, errSkipped) {
+			question = tr("A model that is slow here is slow in the conversation too. Choose another?", "Um modelo que demora aqui demora também na conversa. Escolher outro?")
+		} else {
+			w.failed(explained(err))
 		}
-		w.failed(err)
-		if again, err := w.yes(ctx, tr("Change the answers?", "Mudar as respostas?"), true); err != nil || !again {
+		if llm.KindOf(err) != llm.ErrAuth { // that is about the key
+			failed = append(failed, w.set["JARVIS_LLM_MODEL"])
+		}
+		if again, err := w.yes(ctx, question, true); err != nil || !again {
 			return err
 		}
 	}
@@ -499,7 +586,7 @@ func (w *wizard) tools(ctx context.Context) error {
 	if w.set[vaultKey] == "" {
 		w.set[vaultKey] = security.NewKey()
 	}
-	return w.media(ctx)
+	return nil
 }
 
 // sandbox offers scripts when this machine can isolate them.
