@@ -125,13 +125,31 @@ type runEvent struct {
 	Content    string                 `json:"content"`
 	Call       string                 `json:"call_id"`
 	Tool       string                 `json:"tool"`
-	Arguments  string                 `json:"arguments"`
+	Arguments  arguments              `json:"arguments"`
 	Status     conversation.RunStatus `json:"status"`
 	StopReason string                 `json:"stop_reason"`
 	Error      string                 `json:"error"`
 	ErrorKind  string                 `json:"error_kind"`
 	Result     string                 `json:"result"` // its beginning
 	Lines      int                    `json:"lines"`  // of all of it
+}
+
+// arguments reads a call's arguments as text: tool_started sends them as a string, an approval as
+// the object itself.
+type arguments string
+
+func (a *arguments) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*a = arguments(s)
+		return nil
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, b); err != nil {
+		return err
+	}
+	*a = arguments(compact.String())
+	return nil
 }
 
 type startedTool struct {
@@ -163,8 +181,10 @@ func (f *follower) read(body io.Reader) error {
 			f.last = e.ID
 		}
 		var d runEvent
-		if err := json.Unmarshal(e.Data, &d); err != nil {
-			return err
+		if json.Unmarshal(e.Data, &d) != nil {
+			// One event the terminal cannot read is no reason to drop the stream: the run goes on
+			// on the server, and reconnecting would only meet the same event again.
+			return nil
 		}
 		switch e.Type {
 		case agent.TextDelta:
@@ -192,13 +212,13 @@ func (f *follower) read(body io.Reader) error {
 				f.printf("%s\n", tr("[answer restarted]", "[resposta reiniciada]"))
 			}
 		case "tool_started":
-			f.calls[d.Call] = startedTool{d.Arguments, time.Now()}
+			f.calls[d.Call] = startedTool{string(d.Arguments), time.Now()}
 			if !f.rich {
 				f.printf("\n· %s\n", d.Tool)
 			}
 			if f.talk != nil {
 				f.talk.locked(func() {
-					f.talk.doing = append(f.talk.doing, doing{d.Call, toolName(d.Tool), argumentHint(d.Arguments), time.Now()})
+					f.talk.doing = append(f.talk.doing, doing{d.Call, toolName(d.Tool), argumentHint(string(d.Arguments)), time.Now()})
 				})
 			}
 			f.busy(toolName(d.Tool))
