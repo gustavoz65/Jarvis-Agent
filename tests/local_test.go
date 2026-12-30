@@ -25,6 +25,58 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/testllm"
 )
 
+// skills reads, approves, changes and leaves procedures, with an editor that is this test.
+func (s *system) skills() {
+	s.t.Helper()
+	editor, err := os.Executable()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	before := s.env
+	defer func() { s.env = before }()
+	edit := func(old, replacement, stdin string, args ...string) string {
+		s.env = append(slices.Clone(before), "EDITOR="+editor, "JARVIS_TEST_EDIT="+old+"=>"+replacement, "TMPDIR="+s.t.TempDir())
+		return s.cli(stdin, args...)
+	}
+	list := s.cli("teach yourself\n/quit\n") + s.cli("", "skill")
+	if !strings.Contains(list, "Waiting for your review\n   1. water-plants") || !strings.Contains(list, "They came with Jarvis") || strings.Contains(list, "Yours") {
+		s.t.Errorf("a proposed skill: %s", list)
+	}
+	for _, name := range []string{"github", "pesquisa-com-fontes", "rotinas-da-casa", "revisao-da-semana"} {
+		if !strings.Contains(list, ". "+name+" ") {
+			s.t.Errorf("%s did not come with the program", name)
+		}
+	}
+	if out := s.cli("9999\n1\n\n\n", "skill"); !strings.Contains(out, "Only in the morning.") || !strings.Contains(out, "it repeats") || strings.Count(out, "Waiting for your review") != 2 {
+		s.t.Errorf("a skill that was read and not approved: %s", out)
+	}
+	if out := edit("morning", "evening", "1\n2\n\n", "skill"); !strings.Contains(out, "It counts from the next conversation on") || strings.Count(out, "Waiting for your review") != 1 || !strings.Contains(out, "Yours\n   1. water-plants") {
+		s.t.Errorf("a proposal changed by the user: %s", out)
+	}
+	if out := s.cli("1\n\n\n", "skill"); !strings.Contains(out, "Only in the evening.") {
+		s.t.Errorf("the changed text: %s", out)
+	}
+	if out := edit("not there", "", "", "skill", "edit", "water-plants"); !strings.Contains(out, "It stays as it was") {
+		s.t.Errorf("nothing changed: %s", out)
+	}
+	if out := edit("description: How to water", "description:", "n\n", "skill", "editar", "water-plants"); !strings.Contains(out, "That did not work") || !strings.Contains(out, "Your text is in") {
+		s.t.Errorf("a text without a description: %s", out)
+	}
+	s.cli("teach yourself\n/quit\n")
+	if out := s.cli("1\n1\n1\n2\n\n", "skill"); strings.Count(out, "It counts from the next conversation on") != 2 || strings.Count(out, "(in place of the one in use)") != 1 || strings.Count(out, ". water-plants  ") != 3 {
+		s.t.Errorf("a new version, approved, and then not used any more: %s", out)
+	}
+	if out := edit("# GitHub", "# My GitHub", "", "skills", "edit", "github") + s.cli("1\n2\n\n", "skill"); !strings.Contains(out, "(changed by you)") || !strings.Contains(out, "# My GitHub") || strings.Count(out, "(changed by you)") != 1 {
+		s.t.Errorf("a skill of the program, changed and then back: %s", out)
+	}
+	if _, errOut, err := s.try("", "skill", "edit", "nothing"); err == nil || !strings.Contains(errOut, "there is no skill") {
+		s.t.Errorf("a skill that does not exist: %v %s", err, errOut)
+	}
+	if _, errOut, err := s.try("", "skill", "new"); err == nil || !strings.Contains(errOut, "ask for it in the conversation") {
+		s.t.Errorf("a command that does not exist: %v %s", err, errOut)
+	}
+}
+
 // TestOneMachine installs and uses Jarvis with nothing but the command, as a person does.
 func TestOneMachine(t *testing.T) {
 	m := testllm.New(t, func(r testllm.Request) testllm.Reply {
@@ -119,7 +171,7 @@ func TestOneMachine(t *testing.T) {
 		t.Error(err)
 	}
 	screen := s.terminal(step{"Cuiabá", "write a note\r"}, step{"1. Yes", "\x1b[B\x1b[A\r"}, step{"Saved", "/he"}, step{"/help", "\r"}, step{"/forget", "\x03"}, step{"again", "\x03"})
-	if b, _ := os.ReadFile(filepath.Join(workspace, "note.txt")); string(b) != "hi" || !strings.Contains(screen, "Dr.") || !strings.Contains(screen, "jarvis -c") {
+	if b, _ := os.ReadFile(filepath.Join(workspace, "note.txt")); string(b) != "hi" || !strings.Contains(screen, "In Cuiabá it is 27 °C") || !strings.Contains(screen, "jarvis -c") {
 		t.Errorf("the conversation in a terminal wrote %q:\n%s", b, screen)
 	}
 	if out := s.cli("", "board", "add", "water", "the", "plants") + s.cli("", "board") + s.cli("", "board", "1", "comment", "the", "red", "ones") + s.cli("", "board", "1"); !strings.Contains(out, "Card 1 is on the board") ||
@@ -157,21 +209,7 @@ func TestOneMachine(t *testing.T) {
 		t.Errorf("the agent does not know the lamp: %s", out)
 	}
 	s.cli("", "device", "remove", "lamp")
-	if out := s.cli("teach yourself\n/quit\n") + s.cli("", "skill"); !strings.Contains(out, "water-plants  How to water") || !strings.Contains(out, "waits for your review") {
-		t.Errorf("a proposed skill: %s", out)
-	}
-	if out := s.cli("n\n", "skill", "approve", "water-plants") + s.cli("", "skill"); !strings.Contains(out, "Only in the morning.") || strings.Contains(out, "in use") {
-		t.Errorf("a skill that was read and not approved: %s", out)
-	}
-	if out := s.cli("y\n", "skill", "approve", "water-plants") + s.cli("", "skill"); !strings.Contains(out, "in use") {
-		t.Errorf("an approved skill: %s", out)
-	}
-	if out := s.cli("", "skill", "remove", "water-plants") + s.cli("", "skill"); !strings.Contains(out, "It wrote none yet") {
-		t.Errorf("a removed skill: %s", out)
-	}
-	if _, errOut, err := s.try("", "skill", "approve", "nothing"); err == nil || !strings.Contains(errOut, "there is no") {
-		t.Errorf("a skill that does not exist: %v %s", err, errOut)
-	}
+	s.skills()
 	house := mcp.NewServer(&mcp.Implementation{Name: "house", Version: "1"}, nil)
 	mcp.AddTool(house, &mcp.Tool{Name: "open_gate", Description: "Open the gate."}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "the gate is open"}}}, nil, nil

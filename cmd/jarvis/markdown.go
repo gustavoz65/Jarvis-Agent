@@ -249,3 +249,31 @@ func (m *markdown) end() {
 	}
 	m.fence = false
 }
+
+// separate matches a line that does not go on with the paragraph before it.
+var separate = regexp.MustCompile("^(?:$|#{1,6} |[-*+] |\\d{1,3}[.)] |>|\\||```)")
+
+// alone matches a line that nothing goes on with.
+var alone = regexp.MustCompile("^(?:#{1,6} |>|\\||```)")
+
+// reflow joins the lines of each paragraph, which a file breaks to fit an editor.
+func reflow(text string) string {
+	var b strings.Builder
+	fence, goesOn := false, false
+	for i, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case goesOn && !separate.MatchString(trimmed):
+			b.WriteString(" " + trimmed)
+			continue
+		case i > 0:
+			b.WriteByte('\n')
+		}
+		b.WriteString(line)
+		if strings.HasPrefix(trimmed, "```") {
+			fence = !fence
+		}
+		goesOn = !fence && trimmed != "" && !alone.MatchString(trimmed)
+	}
+	return b.String()
+}

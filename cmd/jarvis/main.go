@@ -44,7 +44,7 @@ func commands() map[string]command {
 		"board":        {"[CARD [ACTION TEXT]]", "show the board, a card, or act on one", interruptible(boardCommand)},
 		"device":       {"[add | remove NAME]", "the computers and devices the agent controls", interruptible(deviceCommand)},
 		"connection":   {"[add | refresh NAME | remove NAME]", "services the agent uses through MCP, such as Home Assistant", interruptible(connectionCommand)},
-		"skill":        {"[NAME | approve NAME | reject NAME | remove NAME]", "the procedures the agent wrote, which wait for your review", interruptible(skillCommand)},
+		"skill":        {"[edit [NAME]]", "the procedures the agent follows; read, change and approve them", interruptible(skillCommand)},
 		"rules":        {"[remove RULE]", "what runs without asking, or never runs, because you said so", interruptible(rulesCommand)},
 		"vault":        {"[add | remove NAME]", "the logins the agent may use without seeing the password", interruptible(vaultCommand)},
 		"setup":        {"", "configure this machine", setup},
@@ -93,6 +93,9 @@ func main() {
 
 func dispatch(ctx context.Context, env environment, args []string) error {
 	all := commands()
+	if len(args) > 0 && args[0] == "skills" && (len(args) == 1 || args[1] == "edit" || args[1] == "editar") {
+		args = append([]string{"skill"}, args[1:]...)
+	}
 	for words := min(2, len(args)); words > 0; words-- {
 		if c, ok := all[strings.Join(args[:words], " ")]; ok {
 			return c.run(ctx, env, args[words:])

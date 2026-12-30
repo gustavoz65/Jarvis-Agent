@@ -27,6 +27,19 @@ import (
 var bin string
 
 func TestMain(m *testing.M) {
+	if change := os.Getenv("JARVIS_TEST_EDIT"); change != "" { // jarvis runs this as the text editor
+		old, replacement, _ := strings.Cut(change, "=>")
+		file := os.Args[len(os.Args)-1]
+		text, err := os.ReadFile(file)
+		if err == nil {
+			err = os.WriteFile(file, bytes.ReplaceAll(text, []byte(old), []byte(replacement)), 0o600)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	dir, err := os.MkdirTemp("", "jarvis-e2e-")
 	if err != nil {
 		panic(err)

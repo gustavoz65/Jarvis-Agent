@@ -46,6 +46,15 @@ func TestMarkdown(t *testing.T) {
 	}
 }
 
+func TestReflowJoinsOnlyParagraphs(t *testing.T) {
+	t.Parallel()
+	in := "# Title\none\ntwo\n\n- item\n  goes on\n- other\n\n`cmd`\nexplained\n\n```sh\na\nb\n```\nafter\nthe code\n| a | b |\n| - | - |\n1. first\n   more\n2. second\n"
+	want := "# Title\none two\n\n- item goes on\n- other\n\n`cmd` explained\n\n```sh\na\nb\n```\nafter the code\n| a | b |\n| - | - |\n1. first more\n2. second\n"
+	if got := reflow(in); got != want {
+		t.Errorf("got\n%q, want\n%q", got, want)
+	}
+}
+
 func TestDescribeShowsEveryArgument(t *testing.T) {
 	t.Parallel()
 	got := ansi.Strip(strings.Join(describe([]byte(`{"path":"a.txt","content":"x\ny\u001b[2J","n":[1,2],"empty":""}`)), "\n"))
