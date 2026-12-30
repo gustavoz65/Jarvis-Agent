@@ -35,32 +35,39 @@ var (
 
 // screen draws the conversation. Without a terminal it writes plain text, for pipes and scripts.
 type screen struct {
-	out  *colorprofile.Writer // reduces the colours to what the terminal has; NO_COLOR removes them
-	rich bool
-	size func() int
+	out     *colorprofile.Writer // reduces the colours to what the terminal has; NO_COLOR removes them
+	rich    bool
+	measure func() (width, height int)
 
 	mu    sync.Mutex
+	talk  *talk  // during a conversation
 	label string // what the spinner says; empty while it is off
 	since time.Time
+	frame int
 	drawn bool
-	stop  chan struct{}
+	spins chan struct{}
 }
 
 func newScreen(out io.Writer) *screen {
-	s := &screen{out: &colorprofile.Writer{Forward: out, Profile: colorprofile.NoTTY}, size: func() int { return 80 }}
+	s := &screen{out: &colorprofile.Writer{Forward: out, Profile: colorprofile.NoTTY}, measure: func() (int, int) { return 80, 24 }}
 	f, ok := out.(*os.File)
-	if !ok || !term.IsTerminal(int(f.Fd())) {
+	if !ok || !term.IsTerminal(int(f.Fd())) || os.Getenv("TERM") == "dumb" {
 		return s
 	}
 	lipgloss.EnableLegacyWindowsANSI(f)
 	s.rich, s.out = true, colorprofile.NewWriter(f, os.Environ())
-	s.size = func() int {
-		if w, _, err := term.GetSize(int(f.Fd())); err == nil && w > 0 {
-			return w
+	s.measure = func() (int, int) {
+		if w, h, err := term.GetSize(int(f.Fd())); err == nil && w > 0 && h > 0 {
+			return w, h
 		}
-		return 80
+		return 80, 24
 	}
 	return s
+}
+
+func (s *screen) size() int {
+	w, _ := s.measure()
+	return w
 }
 
 // width is the room for text. Longer lines are hard to read.
@@ -70,6 +77,10 @@ func (s *screen) width() int { return max(20, min(s.size()-1, 100)) }
 func (s *screen) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.talk != nil {
+		s.talk.live.Print(string(p))
+		return len(p), nil
+	}
 	s.clear()
 	return s.out.Write(p)
 }
@@ -96,18 +107,18 @@ func (s *screen) busy(label string) {
 		s.since = time.Now()
 	}
 	s.label = label
-	if s.stop != nil {
+	if s.spins != nil {
 		return
 	}
-	s.stop = make(chan struct{})
-	go s.spin(s.stop)
+	s.spins = make(chan struct{})
+	go s.spin(s.spins)
 }
 
 // relabel changes what a spinner says, and does nothing when there is none.
 func (s *screen) relabel(label string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stop != nil {
+	if s.spins != nil {
 		s.label = label
 	}
 }
@@ -115,15 +126,20 @@ func (s *screen) relabel(label string) {
 func (s *screen) spin(stop chan struct{}) {
 	t := time.NewTicker(90 * time.Millisecond)
 	defer t.Stop()
-	for i := 0; ; i++ {
+	for {
 		select {
 		case <-stop:
 			return
 		case <-t.C:
 		}
 		s.mu.Lock()
-		if s.stop == stop {
-			text := accent.Render(frames[i%len(frames)]) + " " + muted.Render(fmt.Sprintf("%s %ds", s.label, int(time.Since(s.since).Seconds())))
+		s.frame++
+		switch {
+		case s.spins != stop:
+		case s.talk != nil:
+			s.talk.live.Draw()
+		default:
+			text := accent.Render(frames[s.frame%len(frames)]) + " " + muted.Render(fmt.Sprintf("%s %ds", s.label, int(time.Since(s.since).Seconds())))
 			// One write over the previous frame, with the cursor hidden: it would be seen jumping back and forth.
 			_, _ = io.WriteString(s.out, ansi.HideCursor+"\r"+ansi.Truncate(text, s.size()-1, "…")+ansi.EraseLineRight)
 			s.drawn = true
@@ -135,53 +151,15 @@ func (s *screen) spin(stop chan struct{}) {
 func (s *screen) rest() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stop != nil {
-		close(s.stop)
-		s.stop, s.label = nil, ""
+	if s.spins != nil {
+		close(s.spins)
+		s.spins, s.label = nil, ""
+	}
+	if s.talk != nil {
+		s.talk.live.Draw()
+		return
 	}
 	s.clear()
-}
-
-var logo = []string{
-	`     ██╗ █████╗ ██████╗ ██╗   ██╗██╗███████╗`,
-	`     ██║██╔══██╗██╔══██╗██║   ██║██║██╔════╝`,
-	`     ██║███████║██████╔╝██║   ██║██║███████╗`,
-	`██   ██║██╔══██║██╔══██╗╚██╗ ██╔╝██║╚════██║`,
-	`╚█████╔╝██║  ██║██║  ██║ ╚████╔╝ ██║███████║`,
-	` ╚════╝ ╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝╚══════╝`,
-}
-
-// welcome opens the conversation. Facts are pairs of name and value.
-func (s *screen) welcome(version string, facts [][2]string) {
-	if !s.rich {
-		s.printf("Jarvis %s\n", version)
-		for _, f := range facts {
-			s.printf("  %s: %s\n", f[0], f[1])
-		}
-		return
-	}
-	if s.size() >= 50 {
-		s.printf("\n")
-		for i, c := range lipgloss.Blend1D(len(logo), mossLight, moss, mossDark) {
-			s.printf("  %s\n", lipgloss.NewStyle().Foreground(c).Render(logo[i]))
-		}
-	} else {
-		s.printf("\n  %s\n", accent.Render("J A R V I S"))
-	}
-	if len(facts) == 0 {
-		s.printf("\n")
-		return
-	}
-	widest := 0
-	for _, f := range facts {
-		widest = max(widest, lipgloss.Width(f[0]))
-	}
-	rows := make([]string, len(facts))
-	for i, f := range facts {
-		rows[i] = ansi.Truncate(muted.Render(f[0]+strings.Repeat(" ", widest-lipgloss.Width(f[0])+2))+printable(f[1]), s.width()-6, "…")
-	}
-	s.printf("%s\n", s.box(mossDark, strings.Join(rows, "\n")))
-	s.printf("  %s\n", muted.Render(tr("/help shows the commands · Ctrl-C interrupts · version ", "/help mostra os comandos · Ctrl-C interrompe · versão ")+version))
 }
 
 // box frames text, no wider than it needs.
@@ -216,43 +194,6 @@ func (s *screen) problem(err error) {
 	s.printf("  %s %s\n", failed.Render("✗"), printable(err.Error()))
 }
 
-// toolDone tells that a tool ended. args is the JSON the model sent.
-func (s *screen) toolDone(tool, args, kind string, took time.Duration) {
-	if !s.rich {
-		if kind != "" {
-			s.printf("· %s: %s\n", tool, kind)
-		}
-		return
-	}
-	mark, tail := accent.Render("✓"), ""
-	if kind != "" {
-		mark, tail = failed.Render("✗"), failed.Render(" "+kind)
-	}
-	if took >= 100*time.Millisecond {
-		tail += muted.Render(fmt.Sprintf(" %.1fs", took.Seconds()))
-	}
-	head := "  " + mark + " " + soft.Render(tool)
-	room := s.width() - lipgloss.Width(head) - lipgloss.Width(tail) - 2
-	if hint := argumentHint(args); hint != "" && room > 8 {
-		head += "  " + muted.Render(ansi.Truncate(hint, room, "…"))
-	}
-	s.printf("%s%s\n", head, tail)
-}
-
-// argumentHint is the argument that says most about a call, on one line.
-func argumentHint(args string) string {
-	var fields map[string]any
-	if json.Unmarshal([]byte(args), &fields) != nil {
-		return ""
-	}
-	for _, key := range []string{"command", "path", "url", "query", "pattern", "title", "name", "device", "action", "id"} {
-		if v, ok := fields[key].(string); ok && v != "" {
-			return strings.Join(strings.Fields(printable(v)), " ")
-		}
-	}
-	return ""
-}
-
 // request shows an action that waits for permission, with every argument in full.
 func (s *screen) request(tool, reason string, arguments json.RawMessage) {
 	if !s.rich {
@@ -263,17 +204,26 @@ func (s *screen) request(tool, reason string, arguments json.RawMessage) {
 		s.printf("\n%s wants to run (%s):\n  %s\n", tool, reason, printable(pretty.String()))
 		return
 	}
-	title := warn.Render(tool) + muted.Render("  "+printable(translate(reason)))
+	title := warn.Render(toolName(tool)) + muted.Render("  "+printable(tool)+" · "+printable(translate(reason)))
 	s.printf("\n%s\n", s.box(amber, title+"\n\n"+strings.Join(describe(arguments), "\n")))
 }
 
+// changesOnly is the reason to ask when nothing else about the action calls for attention.
+const changesOnly = "this action changes something"
+
 // translate knows the general reason. The others name something specific and stay as they came.
 func translate(reason string) string {
-	if reason == "this action changes something" {
+	if reason == changesOnly {
 		return tr(reason, "esta ação muda alguma coisa")
 	}
 	return reason
 }
+
+// changed are the arguments of a change to a file.
+var changed = map[string]struct {
+	sign  string
+	style lipgloss.Style
+}{"old": {"-", lipgloss.NewStyle().Foreground(red)}, "new": {"+", soft}}
 
 // describe lists the fields of a JSON object in their order. Text keeps its line breaks, so that a
 // script or a file reads as what it is.
@@ -297,9 +247,16 @@ func describe(raw json.RawMessage) []string {
 		if json.Unmarshal(value, &text) != nil {
 			text = string(value)
 		}
-		if text = printable(text); strings.Contains(text, "\n") {
-			out = append(append(out, key), strings.Split(text, "\n")...)
-		} else {
+		text = printable(text)
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		switch change, changes := changed[fmt.Sprint(name)]; {
+		case changes: // one text takes the place of another
+			for _, line := range lines {
+				out = append(out, change.style.Render(change.sign+" "+line))
+			}
+		case strings.Contains(text, "\n"):
+			out = append(append(out, key), lines...)
+		default:
 			out = append(out, key+" "+text)
 		}
 	}

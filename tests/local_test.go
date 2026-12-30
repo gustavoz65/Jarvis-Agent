@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -41,19 +42,32 @@ func TestOneMachine(t *testing.T) {
 			return testllm.Use("connection_call", map[string]any{"connection": "house", "tool": "open_gate"})
 		} else if strings.Contains(last.Content, "what are you for") {
 			return testllm.Say("%s", r.Messages[0].Content)
+		} else if strings.Contains(last.Content, "weather") {
+			return testllm.Use("weather_now", map[string]any{})
+		} else if last.Content == "good morning" {
+			return testllm.Say("It is %s for %s", r.Last().Now, r.System()[strings.Index(r.System(), "Preference called"):])
 		}
 		return testllm.Say("heard %d words", len(strings.Fields(r.Last().Content)))
 	})
+	sky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/search" {
+			_, _ = io.WriteString(w, `{"results":[{"name":"Cuiabá","latitude":-15.6,"longitude":-56.1,"country_code":"BR","timezone":"America/Cuiaba","country":"Brasil","admin1":"Mato Grosso"}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"current":{"time":"2026-12-29T22:30","temperature_2m":27,"weather_code":0},
+			"daily":{"time":["2026-12-29"],"weather_code":[51],"temperature_2m_max":[35.2],"temperature_2m_min":[24],"precipitation_probability_max":[27]}}`)
+	}))
+	defer sky.Close()
 	home := t.TempDir()
 	config, workspace := filepath.Join(home, "settings", "config.env"), filepath.Join(home, "files")
 	s := &system{t: t, env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "LOCALAPPDATA=" + home, "SystemRoot=" + os.Getenv("SystemRoot"),
-		"JARVIS_CONFIG=" + config, "JARVIS_KEYCHAIN=off", "JARVIS_LANG=en"}}
-	answers := []string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "y", "4", "n", "n", "Ana", ""}
+		"JARVIS_CONFIG=" + config, "JARVIS_KEYCHAIN=off", "JARVIS_LANG=en", "JARVIS_WEATHER_URL=" + sky.URL}}
+	answers := []string{"1", testdb.Empty(t), "3", m.URL, "test-key", "some-model", "y", workspace, "y", "4", "n", "n", "Ana", "Dr. Ana", "cuiaba", ""}
 	if exec.Command("docker", "info").Run() == nil || exec.Command("bwrap", "--version").Run() == nil {
 		answers = slices.Insert(answers, 9, "n") // scripts, only offered where they can be isolated
 	}
 	if runtime.GOOS == "windows" {
-		answers = slices.Insert(answers, len(answers)-3, "n") // the screen
+		answers = slices.Insert(answers, len(answers)-5, "n") // the screen
 	}
 
 	if _, errOut, err := s.try("", "hello"); err == nil || !strings.Contains(errOut, "jarvis setup") {
@@ -73,6 +87,10 @@ func TestOneMachine(t *testing.T) {
 		t.Errorf("settings: %v %v", info, err)
 	}
 
+	if !strings.Contains(out, "Cuiabá, Mato Grosso, Brasil. In Cuiabá it is 27 °C, clear sky.") {
+		t.Errorf("the city: %s", out)
+	}
+
 	if out := s.cli("", "what", "time", "is", "it"); out != "heard 4 words\n" {
 		t.Errorf("words as a message: %q", out)
 	}
@@ -90,6 +108,19 @@ func TestOneMachine(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(workspace, "made.txt")); string(b) != "made by a shell\n" {
 		t.Errorf("the command wrote %q", b)
+	}
+	if out := s.cli("", "good morning"); !strings.Contains(out, "(-04:00) for Preference called: Dr. Ana\n") || !strings.Contains(out, "Preference time_zone: America/Cuiaba") {
+		t.Errorf("a greeting: %s", out)
+	}
+	if out := s.cli("", "how is the weather"); !strings.Contains(out, `"place":"Cuiabá, Mato Grosso, Brasil"`) || !strings.Contains(out, `"sky":"clear sky"`) {
+		t.Errorf("the weather of the user: %s", out)
+	}
+	if err := os.Remove(filepath.Join(workspace, "note.txt")); err != nil {
+		t.Error(err)
+	}
+	screen := s.terminal(step{"Cuiabá", "write a note\r"}, step{"1. Yes", "\x1b[B\x1b[A\r"}, step{"Saved", "/he"}, step{"/help", "\r"}, step{"/forget", "\x03"}, step{"again", "\x03"})
+	if b, _ := os.ReadFile(filepath.Join(workspace, "note.txt")); string(b) != "hi" || !strings.Contains(screen, "Dr.") || !strings.Contains(screen, "jarvis -c") {
+		t.Errorf("the conversation in a terminal wrote %q:\n%s", b, screen)
 	}
 	if out := s.cli("", "board", "add", "water", "the", "plants") + s.cli("", "board") + s.cli("", "board", "1", "comment", "the", "red", "ones") + s.cli("", "board", "1"); !strings.Contains(out, "Card 1 is on the board") ||
 		!strings.Contains(out, "  1  water the plants") || !strings.Contains(out, "user: the red ones") {

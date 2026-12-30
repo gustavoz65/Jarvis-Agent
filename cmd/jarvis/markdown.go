@@ -15,6 +15,7 @@ type markdown struct {
 	write  func(string)
 	width  int
 	indent string // of the lines that follow the first of a block
+	bullet string // in the margin of the first line
 
 	start              string // of the line, while it may still be a mark
 	inLine             bool
@@ -125,7 +126,11 @@ func (m *markdown) begin(sign string) {
 	if m.fence {
 		sign = muted.Render("│ ")
 	}
-	m.write(margin + sign)
+	first := margin
+	if m.bullet != "" {
+		first, m.bullet = m.bullet, ""
+	}
+	m.write(first + sign)
 	m.col = len(margin) + ansi.StringWidth(sign)
 	m.indent = strings.Repeat(" ", m.col)
 }

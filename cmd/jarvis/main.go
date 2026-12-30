@@ -31,6 +31,13 @@ type environment struct {
 	settings *settings
 }
 
+// has tells whether any of the settings has a value.
+func (e environment) has(names ...string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { return e.value(name) != "" })
+}
+
+func (e environment) value(name string) string { v, _ := e.lookup(name); return v }
+
 func commands() map[string]command {
 	return map[string]command{
 		"chat":         {"[-c] [-m MESSAGE] [-session ID]", "talk to the agent; -c continues the last conversation", chat},

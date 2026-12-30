@@ -45,6 +45,14 @@ func (c *console) interactive() bool { return c.tty != nil }
 
 // ask reads an answer. It returns io.EOF when the user leaves.
 func (c *console) ask(ctx context.Context, prompt string) (string, error) {
+	if c.talk != nil {
+		c.printf("%s\n", strings.TrimRight(prompt, " "))
+		r := c.talk.put(ctx, &question{})
+		if r.text != "" {
+			c.printf("  %s %s\n", accent.Render("❯"), printable(r.text))
+		}
+		return r.text, r.err
+	}
 	if !c.interactive() {
 		c.printf("%s", prompt)
 		return c.next(ctx)

@@ -17,6 +17,7 @@ Nenhum código Python é usado aqui; a referência para comparação é o
 | Busca na web, lê páginas e usa um navegador | `jarvis acha o manual da minha impressora` |
 | Vê imagens, cria imagens e fala as respostas | `jarvis o que tem na foto.jpg?` |
 | Agenda, divide o trabalho e segue sem você | `jarvis todo dia às 8h resume as notícias` |
+| Sabe a hora e o clima da sua cidade | `jarvis bom dia` |
 
 Cada linha depende do que você ligar no `jarvis setup`. Reconhecer voz pelo microfone e integrar com o celular
 ainda não existem.
@@ -75,16 +76,25 @@ Se a sua versão ainda não tem `jarvis update`, rode de novo o comando de insta
 | `jarvis rules` | O que ele faz sem perguntar; `remove` volta a perguntar |
 | `jarvis help` | Todos os comandos |
 
-Dentro da conversa:
+Dentro da conversa, `/` mostra os comandos:
 
 | Comando | O que faz |
 |---|---|
-| `/new` | Começa outra conversa |
+| `/novo` | Começa outra conversa |
+| `/perfil` | Como ele trata você, e a sua cidade |
 | `/voz` | Fala as respostas em voz alta, ou para de falar |
 | `/esquecer` | Apaga o que ele lembra e as conversas antigas |
-| `/board` | O quadro |
-| `/tools` | O que ele pode usar nesta conversa |
-| `/quit` | Sai |
+| `/quadro` | O quadro |
+| `/ferramentas` | O que ele pode usar nesta conversa |
+| `/sair` | Sai |
+
+| Tecla | O que faz |
+|---|---|
+| Enter | Envia. Se ele estiver respondendo, a mensagem espera na fila |
+| `\` e Enter | Quebra a linha |
+| ↑ | Traz de volta a mensagem da fila, ou as anteriores |
+| Esc | Interrompe a resposta |
+| Ctrl-C duas vezes | Sai |
 
 ### Configurar
 
@@ -222,6 +232,9 @@ O formato de `casa.yaml` e o contrato para aparelhos próprios estão em
 Os endpoints de build.nvidia.com são para prototipagem: leia os termos vigentes antes de enviar dado
 pessoal ou confidencial. Segredos reconhecíveis e dados como e-mail, telefone, CPF e cartão são
 mascarados antes do envio, mas isso é heurística. Para conversas sensíveis, use um modelo local.
+
+A previsão do tempo vem do [Open-Meteo](https://open-meteo.com) (CC BY 4.0), que recebe só o nome da cidade. É grátis
+para uso não comercial. Sem cidade no `/perfil`, a abertura não consulta nada. `JARVIS_WEATHER_URL` aponta para um servidor seu.
 
 ## Desenvolvimento
 

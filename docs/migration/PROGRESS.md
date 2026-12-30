@@ -30,7 +30,9 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 
 - `go vet`, `golangci-lint` e `go test -race ./...`, com PostgreSQL e Chromium reais.
 - `tests/esp32_test.go`: o firmware em um ESP32 emulado contra a API e o worker, por HTTPS.
-- `tests/local_test.go`: instalação, configuração e conversa em uma máquina só, também no Windows.
+- `tests/local_test.go`: instalação, configuração e conversa em uma máquina só, também no Windows, e a conversa em um
+  terminal de verdade.
+- Clima: o Open-Meteo real, para Cuiabá (`JARVIS_LIVE_TEST=1 go test -run Live ./internal/weather`).
 - `internal/tools/screen`: Bloco de Notas e uma janela com botões, campos, menu e diálogo, em um Windows real no CI.
 - Modelo local: `ollama pull` do registro oficial, no container que o setup cria, e conversa com um modelo pequeno.
 - Conexões MCP por HTTP, por programa local e com login OAuth, contra servidores feitos com o SDK oficial.

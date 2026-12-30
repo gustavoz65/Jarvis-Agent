@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -31,6 +32,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/security"
 	"github.com/gustavoz65/jarvis-agent/internal/tools/code"
 	terminalTool "github.com/gustavoz65/jarvis-agent/internal/tools/terminal"
+	"github.com/gustavoz65/jarvis-agent/internal/weather"
 )
 
 // wizard asks what this machine needs to run the agent, and checks every answer before storing it.
@@ -63,7 +65,7 @@ func setup(ctx context.Context, env environment, _ []string) error {
 			}
 		}
 	}()
-	w.welcome(app.Version, nil)
+	w.screen.start(app.Version)
 	err := w.run(ctx)
 	if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
 		return errors.New(tr("setup was left; nothing was stored", "a configuração foi interrompida; nada foi gravado"))
@@ -553,12 +555,15 @@ func (w *wizard) user(ctx context.Context) error {
 			if u, err := user.Current(); err == nil {
 				name = u.Username
 			}
-			if name, err = w.text(ctx, tr("\nWhat should it call you?", "\nComo ele deve chamar você?"), name); err != nil {
+			if name, err = w.text(ctx, tr("\nWhat is your name?", "\nQual é o seu nome?"), name); err != nil {
 				return err
 			}
 			u, err := identity.NewService(s).CreateUser(ctx, name, want)
+			if err != nil {
+				return err
+			}
 			w.set["JARVIS_USER"] = u.ID.String()
-			return err
+			return w.manners(ctx, s, u)
 		}
 		chosen := users[0]
 		if len(users) > 1 {
@@ -590,6 +595,18 @@ func (w *wizard) user(ctx context.Context) error {
 				}
 			}
 		}
-		return nil
+		if chosen.Preferences[identity.Called] != "" {
+			return nil // asked before; /profile changes it
+		}
+		return w.manners(ctx, s, chosen)
 	})
+}
+
+// manners asks how to treat the user, and where they are.
+func (w *wizard) manners(ctx context.Context, s *postgres.Store, u identity.User) error {
+	prefs, err := w.profile(ctx, u.Preferences, (&weather.Service{HTTP: &http.Client{}, Base: w.env.value("JARVIS_WEATHER_URL")}).At)
+	if err != nil {
+		return err
+	}
+	return s.SetPreferences(ctx, u.ID, prefs)
 }

@@ -22,7 +22,6 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/app"
 	"github.com/gustavoz65/jarvis-agent/internal/conversation"
-	"github.com/gustavoz65/jarvis-agent/internal/identity"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	httptransport "github.com/gustavoz65/jarvis-agent/internal/transport/http"
 )
@@ -57,14 +56,17 @@ func connect(lookup func(string) (string, bool)) (*remote, error) {
 // reach finds the agent: a server when the settings name one, or else this process with the database
 // of the settings.
 func reach(ctx context.Context, env environment) (*remote, error) {
-	has := func(name string) bool { v, _ := env.lookup(name); return v != "" }
 	switch {
-	case has("JARVIS_URL"), has("JARVIS_TOKEN"):
+	case !configured(env):
+		return nil, errNotConfigured
+	case env.has("JARVIS_URL", "JARVIS_TOKEN"):
 		return connect(env.lookup)
-	case has("DATABASE_URL"), has("DATABASE_URL_FILE"):
-		return startLocal(ctx, env)
 	}
-	return nil, errNotConfigured
+	return startLocal(ctx, env)
+}
+
+func configured(env environment) bool {
+	return env.has("JARVIS_URL", "JARVIS_TOKEN", "DATABASE_URL", "DATABASE_URL_FILE")
 }
 
 var errNotConfigured = errors.New("this machine is not configured; run `jarvis setup`")
@@ -127,6 +129,8 @@ type runEvent struct {
 	StopReason string                 `json:"stop_reason"`
 	Error      string                 `json:"error"`
 	ErrorKind  string                 `json:"error_kind"`
+	Result     string                 `json:"result"` // its beginning
+	Lines      int                    `json:"lines"`  // of all of it
 }
 
 type startedTool struct {
@@ -186,14 +190,16 @@ func (f *follower) read(body io.Reader) error {
 			if !f.rich {
 				f.printf("\n· %s\n", d.Tool)
 			}
-			f.busy(tr("using ", "usando ") + d.Tool)
-		case "tool_finished":
-			c, took := f.calls[d.Call], time.Duration(0)
-			if !c.at.IsZero() {
-				took = time.Since(c.at)
+			if f.talk != nil {
+				f.talk.locked(func() {
+					f.talk.doing = append(f.talk.doing, doing{d.Call, toolName(d.Tool), argumentHint(d.Arguments), time.Now()})
+				})
 			}
+			f.busy(toolName(d.Tool))
+		case "tool_finished":
 			f.used++
-			f.toolDone(d.Tool, c.args, d.ErrorKind, took)
+			f.finished(d.Call)
+			f.toolDone(d.Tool, f.calls[d.Call], d)
 			f.think()
 		case "run_status":
 			if f.state = d; d.Status == conversation.RunRunning {
@@ -204,9 +210,18 @@ func (f *follower) read(body io.Reader) error {
 	})
 }
 
+// finished takes a tool, or all of them, out of what is going on.
+func (f *follower) finished(call string) {
+	if f.talk != nil {
+		f.talk.locked(func() {
+			f.talk.doing = slices.DeleteFunc(f.talk.doing, func(d doing) bool { return call == "" || d.call == call })
+		})
+	}
+}
+
 func (f *follower) think() {
 	if f.answer == nil {
-		f.busy(tr("thinking", "pensando"))
+		f.busy(tr("Thinking", "Pensando"))
 	}
 }
 
@@ -220,6 +235,7 @@ func (f *follower) write(text string) {
 	if f.answer == nil {
 		f.printf("\n")
 		f.answer = newMarkdown(f.width(), func(s string) { f.printf("%s", s) })
+		f.answer.bullet = soft.Render("●") + " "
 	}
 	f.answer.add(text)
 }
@@ -236,13 +252,14 @@ func (f *follower) endMessage() {
 
 func chatCommands() [][2]string {
 	return [][2]string{
-		{"/new", tr("start another conversation", "começa outra conversa")},
-		{"/forget", tr("erase what it remembers and the earlier conversations", "apaga o que ele lembra e as conversas antigas")},
-		{"/voice", tr("speak the answers aloud, or stop", "fala as respostas em voz alta, ou para de falar")},
-		{"/board", tr("the work in progress and what waits for you; /board 3 opens a card", "o trabalho em andamento e o que espera você; /board 3 abre um cartão")},
-		{"/tools", tr("list what it can use", "lista o que ele pode usar")},
-		{"/help", tr("show this", "mostra esta lista")},
-		{"/quit", tr("leave; Ctrl-C at the prompt also does", "sai; Ctrl-C sem nada em andamento também")},
+		{tr("/new", "/novo"), tr("start another conversation", "começa outra conversa")},
+		{tr("/profile", "/perfil"), tr("how it treats you, and your city", "como ele trata você, e a sua cidade")},
+		{tr("/forget", "/esquecer"), tr("erase what it remembers and the earlier conversations", "apaga o que ele lembra e as conversas antigas")},
+		{tr("/voice", "/voz"), tr("speak the answers aloud, or stop", "fala as respostas em voz alta, ou para de falar")},
+		{tr("/board", "/quadro"), tr("the work in progress and what waits for you; /board 3 opens a card", "o trabalho em andamento e o que espera você; /quadro 3 abre um cartão")},
+		{tr("/tools", "/ferramentas"), tr("list what it can use", "lista o que ele pode usar")},
+		{tr("/help", "/ajuda"), tr("show this", "mostra esta lista")},
+		{tr("/quit", "/sair"), tr("leave; Ctrl-C twice also does", "sai; Ctrl-C duas vezes também")},
 	}
 }
 
@@ -260,13 +277,20 @@ func chat(ctx context.Context, env environment, args []string) error {
 	}
 	c := &chatter{env: env, console: newConsole(env), session: *id}
 	defer c.rest() // gives the cursor back, however this ends
-	r, err := reach(ctx, env)
-	if errors.Is(err, errNotConfigured) && c.interactive() {
+	if !configured(env) && c.interactive() {
 		if err := setup(ctx, env, nil); err != nil {
 			return err
 		}
-		r, err = reach(ctx, env)
 	}
+	if c.interactive() && c.rich {
+		if err := c.converse(*message == ""); err != nil {
+			return err
+		}
+		defer c.talk.close()
+	}
+	opened := c.open(*message == "")
+	defer opened()
+	r, err := reach(ctx, env)
 	if err != nil {
 		return err
 	}
@@ -289,6 +313,7 @@ func chat(ctx context.Context, env environment, args []string) error {
 	}
 	defer func() { c.voice.hush() }() // it may be turned on later
 	if *message != "" {
+		opened()
 		return c.interruptible(ctx, func(ctx context.Context) error {
 			err := c.turn(ctx, *message)
 			stop := context.AfterFunc(ctx, c.voice.silence)
@@ -297,41 +322,47 @@ func chat(ctx context.Context, env environment, args []string) error {
 			return errors.Join(err, c.voice.problem())
 		})
 	}
-	if err := c.greet(ctx); err != nil {
+	hello, err := c.greeting(ctx)
+	if err != nil {
 		return err
 	}
+	opened()
+	c.welcome(ctx, app.Version, hello)
 	for {
-		var line string
 		if err := c.voice.problem(); err != nil {
 			c.problem(fmt.Errorf(tr("the voice stopped: %w", "a voz parou: %w"), err))
 		}
-		err := c.interruptible(ctx, func(ctx context.Context) (err error) { line, err = c.ask(ctx, c.prompt()); return err })
+		line, err := c.listen(ctx)
 		if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
-			c.printf("\n")
+			c.goodbye()
 			return nil
 		}
 		switch {
 		case err != nil:
 			return err
 		case line == "":
-		case line == "/quit" || line == "/exit":
+		case slices.Contains([]string{"/quit", "/exit", "/sair"}, line):
+			c.goodbye()
 			return nil
-		case line == "/help":
+		case line == "/help" || line == "/ajuda":
 			c.table(chatCommands())
-		case line == "/new":
+		case slices.Contains([]string{"/new", "/novo", "/nova"}, line):
 			c.session = ""
+			c.showStatus(-c.tokens)
 			c.printf("%s\n", tr("  This is a new conversation.", "  Esta é uma conversa nova."))
 		default:
 			run := func(ctx context.Context) error { return c.turn(ctx, line) }
 			switch line {
+			case "/profile", "/perfil":
+				run = c.changeProfile
 			case "/forget", "/esquecer":
 				run = c.forget
 			case "/voice", "/voz":
 				run = c.toggleVoice
 			}
-			if words := strings.Fields(line); line == "/tools" {
+			if words := strings.Fields(line); line == "/tools" || line == "/ferramentas" {
 				run = c.listTools
-			} else if words[0] == "/board" {
+			} else if words[0] == "/board" || words[0] == "/quadro" {
 				run = func(ctx context.Context) error { return showBoard(ctx, c.api, c.screen, words[1:]) }
 			}
 			if err := c.interruptible(ctx, run); ctx.Err() != nil {
@@ -365,6 +396,7 @@ func (c *chatter) toggleVoice(ctx context.Context) error {
 		}
 		c.voice.say(ctx, tr("Hello. I am Jarvis.", "Olá. Eu sou o Jarvis."))
 	}
+	c.showStatus(0)
 	err := c.env.settings.locked // then the choice is only for this conversation
 	if err == nil {
 		_, err = c.env.settings.save(values)
@@ -377,7 +409,7 @@ func (c *chatter) toggleVoice(ctx context.Context) error {
 
 // forget erases the past, after a confirmation.
 func (c *chatter) forget(ctx context.Context) error {
-	answer, err := c.ask(ctx, tr("  Erase all memories and all conversations, this one too? There is no way back. [y/N] ", "  Apagar todas as memórias e todas as conversas, inclusive esta? Não tem volta. [s/N] "))
+	answer, err := c.confirm(ctx, tr("  Erase all memories and all conversations, this one too? There is no way back.", "  Apagar todas as memórias e todas as conversas, inclusive esta? Não tem volta."), tr("Yes, erase everything", "Sim, apagar tudo"))
 	if err != nil || !isYes(answer) {
 		return err
 	}
@@ -404,26 +436,30 @@ type chatter struct {
 	api     *remote
 	session string
 	voice   *aloud // nil while the answers are only written
+	settled func() // moves the greeting out of the way
+	tokens  int64  // of this conversation
 	*console
 }
 
-// greet opens the conversation with what the user is talking to.
-func (c *chatter) greet(ctx context.Context) error {
-	var me identity.User
-	if err := c.api.call(ctx, http.MethodGet, "/v1/me", nil, &me); err != nil {
-		return err
+// listen waits for a message of the user, and shows it as such.
+func (c *chatter) listen(ctx context.Context) (text string, err error) {
+	if c.talk == nil {
+		err = c.interruptible(ctx, func(ctx context.Context) error { text, err = c.ask(ctx, c.prompt()); return err })
+		return text, err
 	}
-	var tools struct{ Data []struct{} }
-	if err := c.api.call(ctx, http.MethodGet, "/v1/tools", nil, &tools); err != nil {
-		return err
+	if text, err = c.talk.next(ctx); err == nil {
+		c.settled()
+		c.talk.locked(func() { c.talk.example = "" })
+		c.talk.said(text)
 	}
-	c.welcome(app.Version, append(append([][2]string{{tr("you", "você"), me.Name}}, c.api.facts...),
-		[2]string{tr("tools", "ferramentas"), fmt.Sprintf("%d · /tools", len(tools.Data))}))
-	return nil
+	return text, err
 }
 
 // interruptible runs f with a context that Ctrl-C ends, so that it stops an answer and not the program.
 func (c *chatter) interruptible(ctx context.Context, f func(context.Context) error) error {
+	if c.talk != nil {
+		return c.talk.during(ctx, f)
+	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
 	return f(ctx)
@@ -475,6 +511,7 @@ func (c *chatter) turn(ctx context.Context, message string) error {
 	f := &follower{screen: c.screen, calls: map[string]startedTool{}, say: func(m string) { c.voice.say(ctx, m) }}
 	defer f.rest()
 	started := time.Now()
+	defer f.finished("")
 	f.think()
 	resp, err := c.api.send(ctx, http.MethodPost, "/v1/sessions/"+c.session+"/runs", map[string]any{"message": message, "stream": true})
 	if err != nil {
@@ -501,6 +538,7 @@ func (c *chatter) turn(ctx context.Context, message string) error {
 		}
 		switch {
 		case f.state.Status == conversation.RunWaitingApproval:
+			f.finished("") // it starts again
 			err := c.approve(ctx, f.run)
 			if errors.Is(err, io.EOF) && c.interactive() { // Ctrl-C while answering
 				c.cancel(ctx, f)
@@ -542,7 +580,7 @@ func (c *chatter) sum(ctx context.Context, f *follower, took time.Duration) {
 	var run conversation.Run
 	tokens, tools := "", ""
 	if c.api.call(ctx, http.MethodGet, "/v1/runs/"+f.run, nil, &run) == nil {
-		tokens = fmt.Sprintf("%d tokens", run.InputTokens+run.OutputTokens)
+		tokens = thousands(run.InputTokens+run.OutputTokens) + " tokens"
 	}
 	switch f.used {
 	case 0:
@@ -551,7 +589,8 @@ func (c *chatter) sum(ctx context.Context, f *follower, took time.Duration) {
 	default:
 		tools = fmt.Sprintf("%d %s", f.used, tr("tools", "ferramentas"))
 	}
-	c.footer(fmt.Sprintf("%.1fs", took.Seconds()), tools, tokens)
+	c.footer(tenths(took), tools, tokens)
+	c.showStatus(run.InputTokens + run.OutputTokens)
 }
 
 // cancel ends the run even when ctx is over.
@@ -584,11 +623,7 @@ func (c *chatter) approve(ctx context.Context, run string) error {
 			continue
 		}
 		c.request(a.ToolID, a.Reason, a.Arguments)
-		choices := tr(" [y/N, or why not] ", " [s/N, ou diga por que não] ")
-		if a.Rule != "" {
-			choices = tr(" [y/N/always, or why not] ", " [s/N/sempre, ou diga por que não] ")
-		}
-		answer, err := c.ask(ctx, "  "+c.reduce(warn.Render(tr("Allow?", "Permitir?")))+choices)
+		answer, err := c.allow(ctx, a.Rule != "", a.Reason)
 		if err != nil {
 			return err
 		}
@@ -599,10 +634,10 @@ func (c *chatter) approve(ctx context.Context, run string) error {
 		case a.Rule != "" && slices.Contains([]string{"always", "sempre"}, strings.ToLower(answer)):
 			decision["decision"] = "approve"
 			if err := c.api.call(ctx, http.MethodPut, rulePath(a.Rule), map[string]string{"verdict": string(permissions.Allow)}, nil); err != nil {
-				c.printf("  %s\n", c.reduce(warn.Render(printable(err.Error())))) // the action itself is still approved
+				c.printf("  %s\n", warn.Render(printable(err.Error()))) // the action itself is still approved
 				break
 			}
-			c.printf("  %s\n", c.reduce(muted.Render(tr("From now on this one runs without asking. `jarvis rules` undoes it.", "De agora em diante, esta roda sem perguntar. `jarvis rules` desfaz."))))
+			c.printf("  %s\n", muted.Render(tr("From now on this one runs without asking. `jarvis rules` undoes it.", "De agora em diante, esta roda sem perguntar. `jarvis rules` desfaz.")))
 		case slices.Contains(no, strings.ToLower(answer)):
 		default:
 			decision["note"] = answer
@@ -610,8 +645,57 @@ func (c *chatter) approve(ctx context.Context, run string) error {
 		if err := c.api.call(ctx, http.MethodPost, "/v1/approvals/"+a.ID.String(), decision, nil); err != nil {
 			return err
 		}
+		if c.talk != nil && decision["decision"] == "deny" {
+			c.printf("  %s %s\n", failed.Render("✗"), muted.Render(strings.TrimSuffix(tr("not allowed: ", "não permitido: ")+printable(decision["note"]), ": ")))
+		}
 	}
 	return nil
+}
+
+// allow asks whether an action may happen. It answers as the user would write: yes, always, nothing or why not.
+func (c *chatter) allow(ctx context.Context, always bool, reason string) (string, error) {
+	if c.talk == nil {
+		choices := tr(" [y/N, or why not] ", " [s/N, ou diga por que não] ")
+		if always {
+			choices = tr(" [y/N/always, or why not] ", " [s/N/sempre, ou diga por que não] ")
+		}
+		return c.ask(ctx, "  "+c.reduce(warn.Render(tr("Allow?", "Permitir?")))+choices)
+	}
+	words := []string{"yes", "always", "no"}
+	q := &question{options: []string{tr("Yes", "Sim"), tr("Yes, and do not ask again about this", "Sim, e não perguntar mais sobre isto"), tr("No", "Não")},
+		hint: tr("or write what to do instead", "ou escreva o que fazer em vez disso")}
+	if !always { // a rule for it would allow more than this
+		words, q.options = slices.Delete(words, 1, 2), slices.Delete(q.options, 1, 2)
+	}
+	if reason != changesOnly && !always { // it says what to look at
+		q.at = len(words) - 1
+	}
+	r := c.talk.put(ctx, q)
+	if r.err != nil || len(r.picks) == 0 {
+		return r.text, r.err
+	}
+	return words[r.picks[0]], nil
+}
+
+// confirm asks before something without a way back.
+func (c *chatter) confirm(ctx context.Context, text, yes string) (string, error) {
+	if c.talk == nil {
+		return c.ask(ctx, text+tr(" [y/N] ", " [s/N] "))
+	}
+	c.printf("%s\n", warn.Render(text))
+	r := c.talk.put(ctx, &question{options: []string{tr("No", "Não"), yes}})
+	if r.err == nil && len(r.picks) == 1 && r.picks[0] == 1 {
+		return "yes", nil
+	}
+	return r.text, r.err
+}
+
+// showStatus adds tokens to the count of the conversation, and shows it.
+func (c *chatter) showStatus(tokens int64) {
+	if c.talk != nil {
+		text := c.status(tokens)
+		c.talk.locked(func() { c.talk.status = text })
+	}
 }
 
 // printable stops text from outside from controlling the terminal, for example to hide a command.
@@ -633,6 +717,18 @@ func (c *chatter) answer(ctx context.Context, a permissions.Approval) error {
 	answers := make([]permissions.Answer, len(asked.Questions))
 	for i, q := range asked.Questions {
 		c.heading(printable(q.Question))
+		if c.talk != nil {
+			r := c.talk.put(ctx, &question{options: q.Choices, multiple: q.Multiple, hint: tr("or your own words", "ou com suas palavras")})
+			if r.err != nil {
+				return r.err
+			}
+			answers[i] = permissions.Answer{Text: r.text}
+			for _, n := range r.picks {
+				answers[i].Choices = append(answers[i].Choices, q.Choices[n])
+			}
+			c.printf("  %s %s\n", accent.Render("❯"), printable(strings.Join(append(answers[i].Choices, answers[i].Text), ", ")))
+			continue
+		}
 		c.options(q.Choices)
 		prompt := tr("Answer: ", "Resposta: ")
 		switch {

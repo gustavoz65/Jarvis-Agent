@@ -71,7 +71,7 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Componente original | Responsabilidade | Arquivos de origem | Dependências | Equivalente em Go | Estratégia | Critérios de aceitação | Status |
 |---|---|---|---|---|---|---|---|
 | API de runs | Execução por HTTP | `gateway/platforms/api_server*.py` | Loop | `transport/http` | Contrato próprio, `/v1/runs` | Idempotência, eventos, aprovação, steer, cancelar | ✅ |
-| CLI | Uso no terminal | `cli.py`, `hermes_cli/` | API | `cmd/jarvis` | Conversa com streaming, markdown e aprovação; roda o agente em si mesmo ou usa um servidor; instalador de um comando | `jarvis` abre a conversa, `jarvis PEDIDO` manda direto, `jarvis setup` configura | ✅ |
+| CLI | Uso no terminal | `cli.py`, `hermes_cli/` | API | `cmd/jarvis` | Conversa com streaming, markdown, fila de mensagens, menus e aprovação; roda o agente em si mesmo ou usa um servidor; instalador de um comando | `jarvis` abre a conversa, `jarvis PEDIDO` manda direto, `jarvis setup` configura | ✅ |
 | Função na Vercel | API sem servidor | não existe | Neon | `api/index.go`, `vercel.json` | Mesmo handler, runs em fatias | Handler testado localmente; **deploy real pendente** | 🟡 |
 | Gateway de chat | Telegram, Slack e outros | `gateway/`, `plugins/platforms/` | API | — | Um adaptador por vez | — | ⏸ |
 | Dispositivos | Automação física | não existe no núcleo | — | `internal/devices`, `internal/gateway`, `cmd/gateway` | Novo | Resultado observado, não envio. Provado com aparelhos HTTP e TCP simulados na rede local; **hardware real pendente** | 🟡 |
