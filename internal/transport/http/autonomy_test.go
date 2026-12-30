@@ -122,14 +122,20 @@ func TestTaskSurvivesItsWorker(t *testing.T) {
 
 func TestSubagents(t *testing.T) {
 	t.Parallel()
-	var together, peak atomic.Int32
+	var together atomic.Int32
+	both := make(chan struct{})
 	a, base, m := withModel(t, nil, func(r testllm.Request) testllm.Reply {
 		last := r.Last()
 		switch {
 		case strings.HasPrefix(last.Content, "count "):
-			peak.Store(max(peak.Load(), together.Add(1)))
-			defer together.Add(-1)
-			time.Sleep(200 * time.Millisecond)
+			if together.Add(1) == 2 {
+				close(both)
+			}
+			select { // each waits for the other, so that one after the other fails
+			case <-both:
+			case <-time.After(20 * time.Second):
+				return testllm.Say("alone")
+			}
 			return testllm.Say("counted %s", strings.Fields(last.Content)[1])
 		case last.Role == "user":
 			return testllm.Use("agent_delegate", map[string]any{"tasks": []any{
@@ -143,8 +149,8 @@ func TestSubagents(t *testing.T) {
 	s := c.session()
 	events := c.stream("POST", "/v1/sessions/"+s.ID.String()+"/runs", map[string]any{"message": "how many fruits? (private detail)", "stream": true}, nil)
 	got := text(events)
-	if !strings.Contains(got, "counted apples") || !strings.Contains(got, "counted pears") || peak.Load() != 2 {
-		t.Fatalf("answer %s, %d children at once", got, peak.Load())
+	if !strings.Contains(got, "counted apples") || !strings.Contains(got, "counted pears") {
+		t.Fatalf("answer %s", got)
 	}
 	children := 0
 	for _, r := range m.Seen() {

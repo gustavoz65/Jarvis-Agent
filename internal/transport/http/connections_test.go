@@ -233,17 +233,18 @@ func TestAServerConnectsOnlyToPublicServices(t *testing.T) {
 }
 
 // signInServer is a service with its own sign-in, as the MCP specification describes it. Its tokens
-// live shortly, and each renewal works once.
+// live shortly, each renewal works once, and an access works until the user revokes it.
 func signInServer(t *testing.T) (address string, renewals *atomic.Int32) {
 	t.Helper()
 	renewals = new(atomic.Int32)
 	var mu sync.Mutex
-	access, refresh, challenge := "", "", ""
+	access, refresh, challenge := map[string]bool{}, "", ""
 	issue := func(w http.ResponseWriter, life int) {
 		n := renewals.Load()
-		access, refresh = fmt.Sprintf("access-%d", n), fmt.Sprintf("refresh-%d", n)
+		token := fmt.Sprintf("access-%d", n)
+		access[token], refresh = true, fmt.Sprintf("refresh-%d", n)
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": access, "refresh_token": refresh, "token_type": "Bearer", "expires_in": life})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": token, "refresh_token": refresh, "token_type": "Bearer", "expires_in": life})
 	}
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
@@ -251,7 +252,7 @@ func signInServer(t *testing.T) (address string, renewals *atomic.Int32) {
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return house(new(atomic.Bool)) }, nil)
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		ok := access != "" && r.Header.Get("Authorization") == "Bearer "+access
+		ok := access[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
 		mu.Unlock()
 		if !ok {
 			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+srv.URL+`/.well-known/oauth-protected-resource/mcp"`)
@@ -303,7 +304,7 @@ func signInServer(t *testing.T) (address string, renewals *atomic.Int32) {
 			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
 		}
 	})
-	mux.HandleFunc("POST /revoke", func(http.ResponseWriter, *http.Request) { mu.Lock(); access, refresh = "", ""; mu.Unlock() })
+	mux.HandleFunc("POST /revoke", func(http.ResponseWriter, *http.Request) { mu.Lock(); clear(access); refresh = ""; mu.Unlock() })
 	return srv.URL, renewals
 }
 
