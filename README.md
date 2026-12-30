@@ -9,10 +9,6 @@ Agente de IA pessoal em Go, para falar pelo terminal: `jarvis liga o pc`. Ele co
 que você pede, trabalha em segundo plano e controla a casa. Funciona inteiro em uma máquina só, ou em um servidor
 fora de casa com um ESP32 dentro dela.
 
-É a reengenharia do núcleo do [Hermes Agent](https://github.com/NousResearch/hermes-agent), escrito em Python.
-Nenhum código Python é usado aqui; a referência para comparação é o
-[fork](https://github.com/gustavoz65/hermes-agent).
-
 | O que ele faz | Exemplo de pedido |
 |---|---|
 | Controla computadores, relés e aparelhos com HTTP | `jarvis desliga o pc do escritório` |
@@ -29,7 +25,7 @@ ainda não existem.
 
 | Quero saber | Leia |
 |---|---|
-| O que já funciona e o que falta | [Paridade com o Hermes](docs/migration/FEATURE_PARITY.md) e [progresso](docs/migration/PROGRESS.md) |
+| O que já funciona e o que falta | [Lista de funções](docs/migration/FEATURE_PARITY.md) e [progresso](docs/migration/PROGRESS.md) |
 | Como ligar um ESP32 a um servidor fora de casa | [Guia do ESP32](docs/ESP32.md) |
 | O que protege o sistema | [Modelo de segurança](docs/architecture/SECURITY_MODEL.md) |
 | Como está organizado | [Arquitetura](docs/architecture/GO_TARGET_ARCHITECTURE.md) |
@@ -284,4 +280,5 @@ Uma ferramenta nova implementa `tools.Tool` e é registrada em `internal/app`; o
 
 ## Licença
 
-MIT, como o projeto original. Os avisos estão em [`LICENSE`](LICENSE) e [`NOTICE`](NOTICE).
+MIT. O Jarvis nasceu como uma reengenharia do [Hermes Agent](https://github.com/NousResearch/hermes-agent), da Nous
+Research. Os avisos estão em [`LICENSE`](LICENSE) e [`NOTICE`](NOTICE).
