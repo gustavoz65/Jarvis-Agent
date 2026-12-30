@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gustavoz65/jarvis-agent/internal/testdb"
@@ -181,6 +182,22 @@ func TestOneMachine(t *testing.T) {
 	if out := strings.Join(strings.Fields(s.cli("\n", "setup")), " "); strings.Count(out, "✓") != 6 || !strings.Contains(out, "✓ Model another service · some-model") || !strings.Contains(out, "✓ You Ana · Dr. Ana · Cuiabá") || !strings.Contains(out, "– Voice off") {
 		t.Errorf("what is configured: %s", out)
 	}
+	alter := func(change string) {
+		t.Helper()
+		db, err := pgx.Connect(t.Context(), answers[1])
+		if err == nil {
+			_, err = db.Exec(t.Context(), "UPDATE schema_migrations SET checksum = "+change+" WHERE name = '0001_identity.sql'")
+			_ = db.Close(t.Context())
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	alter("reverse(checksum)")
+	if out := strings.Join(strings.Fields(s.cli("\n", "setup")), " "); !strings.Contains(out, "✗ Database") || !strings.Contains(out, "this version of Jarvis cannot use it") {
+		t.Errorf("a database it cannot use: %s", out)
+	}
+	alter("reverse(checksum)")
 	if out := s.cli("2\n\n\n\n\n\n\n", "setup"); !strings.Contains(out, "[some-model]") || !strings.Contains(out, "The model answered") || strings.Contains(out, "PostgreSQL") {
 		t.Errorf("only the model: %s", out)
 	}

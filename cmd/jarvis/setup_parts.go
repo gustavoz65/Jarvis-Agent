@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/url"
 	"os"
@@ -198,13 +199,18 @@ func (w *wizard) testDatabase(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if w.keepsData() { // it may have started right now
-		return "", waitDatabase(ctx, w.value("DATABASE_URL"))
+		if err := waitDatabase(ctx, w.value("DATABASE_URL")); err != nil {
+			return "", err
+		}
 	}
 	pool, err := postgres.Open(ctx, w.value("DATABASE_URL"), 1)
 	if err != nil {
 		return "", fmt.Errorf(tr("it did not accept the connection: %w", "ele não aceitou a conexão: %w"), err)
 	}
-	pool.Close()
+	defer pool.Close()
+	if err := app.Migrate(ctx, postgres.New(pool), slog.New(slog.DiscardHandler)); err != nil { // as every start does
+		return "", fmt.Errorf(tr("this version of Jarvis cannot use it: %w", "esta versão do Jarvis não consegue usar este banco: %w"), err)
+	}
 	return "", nil
 }
 
