@@ -59,6 +59,7 @@ roteirizado. O que depende da chave da NVIDIA está como 🟡.
 | Revisão em segundo plano | Aprender após o turno | `agent/background_review.py` | Memória, skills | — | Tarefa `memory.review` | — | ⏸ |
 | Skills | Conhecimento reutilizável | `tools/skills_tool.py`, `skills/` | — | `internal/skills` | Mesmo formato `SKILL.md` | Lê as skills do Hermes sem alteração (181 dos 185 `SKILL.md`; o resto é de outro sistema ou não tem metadados) | ✅ |
 | Criação de skills | Agente propõe | `tools/skill_manager_tool.py`, `tools/skills_guard.py` | Skills | `internal/skills` | Versão + revisão obrigatória | Proposta não é carregável antes de aprovada | ✅ |
+| Skills de fábrica | Vêm com a instalação | `skills/` | Skills | `internal/skills/bundled` | 18, em português, dentro do binário; `jarvis update` atualiza, e a versão do usuário vale no lugar | Todas abrem, só citam ferramentas e skills que existem, e aceitam edição | 🟡 as outras do Hermes entram por `JARVIS_SKILL_DIRS`; as de jailbreak e invasão ficaram fora de propósito |
 | Curador e hub | Manutenção e distribuição | `agent/curator.py`, `tools/skills_hub*.py` | Skills | — | — | — | ⏸ |
 | Subagentes | Delegar | `agent/subagents/` | Loop | `internal/subagents` | Sessão filha + `errgroup` | Permissão ≤ pai; cancelamento propaga | ✅ |
 | Agendamentos | Rodar no tempo | `cron/` | Loop | `internal/scheduler` | Avança antes de disparar | Um disparo por slot com vários workers | ✅ |
@@ -96,7 +97,7 @@ equivalente parcial e 2 não têm.
 | `memory`, `session_search`, `todo_list` | `memory.manage` e `memory.search`, `session.search`, `todo.update` | ✅ |
 | `skills_list`, `skill_view` | `skill.list`, `skill.view` | ✅ |
 | `delegate_task`, `cronjob_manage` | `agent.delegate`, `schedule.manage` | ✅ |
-| `skill_manage` | `skill.propose` | 🟡 o agente só propõe; quem lê e ativa é o usuário, com `jarvis skill` |
+| `skill_manage` | `skill.propose` | 🟡 o agente só propõe; quem lê, ativa e edita é o usuário, com `jarvis skill` |
 | `browser_exec` | `browser.navigate`, `browser.extract`, `browser.click`, `browser.type`, `browser.script` | ✅ o código livre é JavaScript na página, com aprovação; com `code.run` se junta a Python |
 | `web_search` | `web.search` | ✅ SearXNG, Brave ou Tavily |
 | `execute_code` | `code.run` | ✅ sempre em sandbox; cada execução começa do zero |

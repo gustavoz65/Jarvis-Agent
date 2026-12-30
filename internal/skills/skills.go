@@ -29,7 +29,7 @@ type Origin string
 const (
 	ByUser  Origin = "user"
 	ByAgent Origin = "agent"
-	Bundled Origin = "bundled" // read-only, from a directory of the operator
+	Bundled Origin = "bundled" // read-only: it came with the program, or from a directory of the operator
 )
 
 // Status is the state of a version. Only the active one is offered to the agent.
@@ -62,6 +62,7 @@ type Summary struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Origin      Origin `json:"origin"`
+	Replaces    bool   `json:"replaces_bundled,omitempty"` // a version of the user is in the place of a bundled one
 }
 
 // Store persists the skills of users.
@@ -173,7 +174,7 @@ func (s *Service) Available(ctx context.Context, user uuid.UUID) ([]Summary, err
 	var out []Summary
 	taken := map[string]bool{}
 	for _, v := range own {
-		out = append(out, Summary{v.Name, v.Description, v.Origin})
+		out = append(out, Summary{v.Name, v.Description, v.Origin, s.bundled.has(v.Name)})
 		taken[v.Name] = true
 	}
 	for _, b := range s.bundled.list() {
@@ -185,15 +186,16 @@ func (s *Service) Available(ctx context.Context, user uuid.UUID) ([]Summary, err
 	return out, nil
 }
 
-// Open returns the text of an available skill, or of a file that comes with a bundled one.
+// Open returns the text of an available skill, or of a file that comes with a bundled one. A version of
+// the user that took the place of a bundled one keeps its files.
 func (s *Service) Open(ctx context.Context, user uuid.UUID, name, file string) (Document, error) {
 	v, err := s.store.ActiveSkill(ctx, user, name)
 	switch {
-	case err == nil && file != "":
+	case err == nil && file == "":
+		return Document{Name: v.Name, Version: v.Number, Files: s.bundled.files(name), Content: v.Content}, nil
+	case err == nil && !s.bundled.has(name):
 		return Document{}, apperr.NotFoundf("the skill %q has no files", name)
-	case err == nil:
-		return Document{Name: v.Name, Version: v.Number, Content: v.Content}, nil
-	case !errors.Is(err, apperr.ErrNotFound):
+	case err != nil && !errors.Is(err, apperr.ErrNotFound):
 		return Document{}, err
 	}
 	return s.bundled.open(name, file)

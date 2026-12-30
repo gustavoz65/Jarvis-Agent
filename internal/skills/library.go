@@ -2,6 +2,7 @@ package skills
 
 import (
 	"bytes"
+	"embed"
 	"fmt"
 	"io"
 	"io/fs"
@@ -19,8 +20,9 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/security"
 )
 
-// Library holds the skills found in directories chosen by the operator. Files are read when asked,
-// always inside the directory of their skill.
+// Library holds the skills that nobody of this installation wrote: the ones inside the program, and
+// those of directories chosen by the operator. Files are read when asked, always inside the directory
+// of their skill.
 type Library struct {
 	skills map[string]bundledSkill
 	roots  []*os.Root
@@ -28,16 +30,22 @@ type Library struct {
 
 type bundledSkill struct {
 	Summary
-	root *os.Root
+	from fs.FS
 	dir  string
 }
+
+// shipped come with the program, so that they work after the installation and change with an update.
+//
+//go:embed bundled
+var shipped embed.FS
 
 const (
 	maxFile  = 512 << 10
 	maxFiles = 60
 )
 
-// Load finds every SKILL.md below the directories. A broken file is logged and left out.
+// Load finds the skills of the program and every SKILL.md below the directories, which win over one of
+// the program with the same name. A broken file is logged and left out.
 func Load(dirs []string, log *slog.Logger) (*Library, error) {
 	l := &Library{skills: map[string]bundledSkill{}}
 	for _, dir := range dirs {
@@ -47,25 +55,35 @@ func Load(dirs []string, log *slog.Logger) (*Library, error) {
 			return nil, fmt.Errorf("skills directory: %w", err)
 		}
 		l.roots = append(l.roots, root)
-		err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || d.Name() != "SKILL.md" {
-				return err
-			}
-			s, ok, err := readHeader(root, p)
-			switch {
-			case err != nil:
-				log.Warn("skill left out", "file", path.Join(dir, p), "err", err)
-			case ok && l.skills[s.Name].root == nil: // the first directory wins
-				l.skills[s.Name] = s
-			}
-			return nil
-		})
-		if err != nil {
+		if err := l.add(root.FS(), dir, log); err != nil {
 			l.Close()
-			return nil, fmt.Errorf("skills directory %s: %w", dir, err)
+			return nil, err
 		}
 	}
+	if err := l.add(shipped, "the program", log); err != nil {
+		return nil, err
+	}
 	return l, nil
+}
+
+func (l *Library) add(from fs.FS, name string, log *slog.Logger) error {
+	err := fs.WalkDir(from, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || d.Name() != "SKILL.md" {
+			return err
+		}
+		s, ok, err := readHeader(from, p)
+		switch {
+		case err != nil:
+			log.Warn("skill left out", "file", path.Join(name, p), "err", err)
+		case ok && l.skills[s.Name].from == nil: // the first one wins
+			l.skills[s.Name] = s
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("skills directory %s: %w", name, err)
+	}
+	return nil
 }
 
 // Close releases the directories.
@@ -76,14 +94,14 @@ func (l *Library) Close() {
 }
 
 type header struct {
-	Name        string   `yaml:"name"`
+	Name        string   `yaml:"name,omitempty"`
 	Description string   `yaml:"description"`
-	Platforms   []string `yaml:"platforms"`
+	Platforms   []string `yaml:"platforms,omitempty"`
 }
 
 // readHeader parses the metadata of a SKILL.md. ok is false for skills of other systems.
-func readHeader(root *os.Root, p string) (s bundledSkill, ok bool, err error) {
-	raw, err := readText(root, p)
+func readHeader(from fs.FS, p string) (s bundledSkill, ok bool, err error) {
+	raw, err := readText(from, p)
 	if err != nil {
 		return s, false, err
 	}
@@ -109,7 +127,29 @@ func readHeader(root *os.Root, p string) (s bundledSkill, ok bool, err error) {
 	if len(h.Platforms) > 0 && !slices.Contains(h.Platforms, system) {
 		return s, false, nil
 	}
-	return bundledSkill{Summary{h.Name, h.Description, Bundled}, root, path.Dir(p)}, true, nil
+	return bundledSkill{Summary{Name: h.Name, Description: h.Description, Origin: Bundled}, from, path.Dir(p)}, true, nil
+}
+
+// Format writes a skill as the user edits it: the description between two lines of ---, and the text.
+func Format(description, content string) ([]byte, error) {
+	meta, err := yaml.Marshal(header{Description: description})
+	if err != nil {
+		return nil, err
+	}
+	return fmt.Appendf(nil, "---\n%s---\n\n%s\n", meta, strings.TrimSpace(content)), nil
+}
+
+// Parse reads what Format wrote, after the user changed it.
+func Parse(raw []byte) (description, content string, err error) {
+	meta, body, err := split(bytes.TrimPrefix(raw, []byte("\ufeff")))
+	if err != nil {
+		return "", "", err
+	}
+	var h header
+	if err := yaml.Unmarshal(meta, &h); err != nil {
+		return "", "", fmt.Errorf("metadata: %w", err)
+	}
+	return strings.Join(strings.Fields(h.Description), " "), strings.TrimSpace(string(body)), nil
 }
 
 // split separates the YAML metadata, between two lines of ---, from the Markdown.
@@ -126,8 +166,8 @@ func split(raw []byte) (meta, body []byte, err error) {
 	return meta, bytes.TrimLeft(body, "-\n"), nil
 }
 
-func readText(root *os.Root, p string) ([]byte, error) {
-	f, err := root.Open(p)
+func readText(from fs.FS, p string) ([]byte, error) {
+	f, err := from.Open(p)
 	if err != nil {
 		return nil, err
 	}
@@ -156,14 +196,13 @@ func (l *Library) list() []Summary {
 	return out
 }
 
+func (l *Library) has(name string) bool { return l != nil && l.skills[name].from != nil }
+
 func (l *Library) open(name, file string) (Document, error) {
-	var s bundledSkill
-	if l != nil {
-		s = l.skills[name]
-	}
-	if s.root == nil {
+	if !l.has(name) {
 		return Document{}, apperr.NotFoundf("there is no skill %q", name)
 	}
+	s := l.skills[name]
 	target := path.Join(s.dir, "SKILL.md")
 	if file != "" {
 		clean := path.Clean("/" + file)[1:]
@@ -172,7 +211,7 @@ func (l *Library) open(name, file string) (Document, error) {
 		}
 		target = path.Join(s.dir, clean)
 	}
-	raw, err := readText(s.root, target)
+	raw, err := readText(s.from, target)
 	if err != nil {
 		return Document{}, apperr.NotFoundf("cannot open that file of the skill %q", name)
 	}
@@ -183,12 +222,17 @@ func (l *Library) open(name, file string) (Document, error) {
 	if err != nil {
 		return Document{}, err
 	}
-	return Document{Name: name, Files: l.files(s), Content: string(body)}, nil
+	return Document{Name: name, Files: l.files(name), Content: string(body)}, nil
 }
 
-func (l *Library) files(s bundledSkill) []string {
+// files lists what comes with a skill besides its text.
+func (l *Library) files(skill string) []string {
+	if !l.has(skill) {
+		return nil
+	}
+	s := l.skills[skill]
 	var out []string
-	_ = fs.WalkDir(s.root.FS(), s.dir, func(p string, d fs.DirEntry, err error) error {
+	_ = fs.WalkDir(s.from, s.dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil //nolint:nilerr // an unreadable directory only shortens the list
 		}

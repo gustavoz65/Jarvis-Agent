@@ -1,10 +1,12 @@
 package http_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -309,8 +311,11 @@ func TestSkillsNeedApproval(t *testing.T) {
 		t.Errorf("approved %+v", v)
 	}
 	c.do("POST", path, map[string]any{"decision": "reject"}, 409, nil)
-	if got := say("bread"); !strings.Contains(got, "rye") {
-		t.Errorf("approved skill: %s", got)
+	if got := say("bread"); !strings.Contains(got, "rye") || !strings.Contains(got, "references/flour.md") {
+		t.Errorf("approved skill, with the files of the one it replaces: %s", got)
+	}
+	if got := say("bread references/flour.md"); !strings.Contains(got, "type 65") {
+		t.Errorf("file of the skill it replaces: %s", got)
 	}
 	seen := m.Seen()
 	if sys := seen[len(seen)-1].System(); !strings.Contains(sys, "- bread: Bake better bread") || strings.Contains(sys, "mac-only") {
@@ -328,4 +333,55 @@ func TestSkillsNeedApproval(t *testing.T) {
 	if got := say("bread"); !strings.Contains(got, "See references") {
 		t.Errorf("after retiring, the bundled skill is back: %s", got)
 	}
+}
+
+// What comes with the program must work here: a text that opens, that the user can change and store, and
+// that names only tools that exist.
+func TestShippedSkills(t *testing.T) {
+	t.Parallel()
+	a, base, _ := withModel(t, map[string]string{"JARVIS_WORKSPACE": t.TempDir(), "JARVIS_TERMINAL_ENABLED": "true", "JARVIS_BROWSER_ENABLED": "true",
+		"JARVIS_STATE_DIR": t.TempDir(), "JARVIS_SEARCH_PROVIDER": "searxng", "JARVIS_SEARCH_URL": "http://127.0.0.1:1", "JARVIS_VISION_MODELS": "ollama:x"}, func(testllm.Request) testllm.Reply { return testllm.Say("ok") })
+	c, _ := login(t, a, base, "Ana")
+	var all struct{ Data []skills.Summary }
+	c.do("GET", "/v1/skills", nil, 200, &all)
+	if len(all.Data) != 18 {
+		t.Errorf("%d skills", len(all.Data))
+	}
+	mentioned := regexp.MustCompile("`((?:agent|board|browser|code|connection|device|fs|image|memory|process|schedule|screen|session|skill|speech|terminal|todo|user|vision|weather|web)_[a-z_]+)`")
+	tools, names := map[string]bool{}, map[string]bool{}
+	for _, s := range all.Data {
+		names[s.Name] = true
+	}
+	for _, s := range all.Data {
+		var d skills.Document
+		c.do("GET", "/v1/skills/text?name="+s.Name, nil, 200, &d)
+		if s.Origin != skills.Bundled || s.Replaces || !strings.HasPrefix(d.Content, "# ") || len(d.Files) > 0 {
+			t.Errorf("%+v %+v", s, d)
+		}
+		for _, m := range mentioned.FindAllStringSubmatch(d.Content, -1) {
+			tools[strings.Replace(m[1], "_", ".", 1)] = true
+		}
+		for _, m := range regexp.MustCompile("(?:skill|use|com|para) `([a-z]+(?:-[a-z]+)+)`").FindAllStringSubmatch(d.Content, -1) {
+			if !names[m[1]] {
+				t.Errorf("%s names the skill %s, which does not exist", s.Name, m[1])
+			}
+		}
+		raw, err := skills.Format(s.Description, d.Content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if about, content, err := skills.Parse(append([]byte("\ufeff"), bytes.ReplaceAll(raw, []byte("\n"), []byte("\r\n"))...)); err != nil || about != s.Description || content != strings.TrimSpace(d.Content) {
+			t.Errorf("%s changes when it goes through an editor: %v", s.Name, err)
+		}
+		c.do("POST", "/v1/skills", map[string]any{"name": s.Name, "description": s.Description, "content": d.Content + "\nMais uma linha."}, 201, nil)
+	}
+	for id := range tools {
+		c.do("PUT", "/v1/tools/"+id+"/policy", map[string]any{"verdict": "ask"}, 200, nil)
+	}
+	c.do("GET", "/v1/skills", nil, 200, &all)
+	if len(all.Data) != 18 || !all.Data[0].Replaces || all.Data[0].Origin != skills.ByUser {
+		t.Errorf("after changing them: %+v", all.Data)
+	}
+	c.do("GET", "/v1/skills/text?name=nothing", nil, 404, nil)
+	c.do("GET", "/v1/skills/text", nil, 404, nil)
 }

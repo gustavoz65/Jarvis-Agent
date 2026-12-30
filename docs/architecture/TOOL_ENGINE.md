@@ -77,7 +77,7 @@ resolver nome → validar schema → avaliar risco → política (allow / ask / 
 | `connection.tools`, `connection.call` | `connection:use` | read / write | Serviços conectados por MCP. Só aparecem se houver uma conexão; ver o [ADR 0011](../adr/0011-conexoes-mcp-por-duas-ferramentas.md) |
 | `memory.manage`, `memory.search` | `memory:write`, `memory:read` | write / read | Gravações do modelo nascem como não confirmadas |
 | `session.search` | `memory:read` | read | Busca textual em conversas anteriores do próprio usuário |
-| `skill.list`, `skill.view`, `skill.propose` | `skills:read`, `skills:propose` | read / internal | Proposta nunca ativa a skill; o usuário lê e decide com `jarvis skill` |
+| `skill.list`, `skill.view`, `skill.propose` | `skills:read`, `skills:propose` | read / internal | Proposta nunca ativa a skill; o usuário lê e decide com `jarvis skill`. As de `internal/skills/bundled` vêm no binário; uma pasta de `JARVIS_SKILL_DIRS` ganha delas, e a versão do usuário ganha de todas |
 | `user.ask` | — | internal | Até 5 perguntas, com ou sem opções. Sem ninguém presente, é negada |
 | `todo.update` | — | internal | Plano de trabalho da sessão |
 | `agent.delegate` | `agent:delegate` | write | Subagentes |

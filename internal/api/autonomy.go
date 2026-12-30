@@ -35,6 +35,7 @@ const (
 	OpRunSchedule    Operation = "run_schedule"
 	OpDeleteSchedule Operation = "delete_schedule"
 	OpListSkills     Operation = "list_skills"
+	OpReadSkill      Operation = "read_skill"
 	OpSkillVersions  Operation = "list_skill_versions"
 	OpGetSkill       Operation = "get_skill_version"
 	OpWriteSkill     Operation = "write_skill"
@@ -55,6 +56,7 @@ func (s *Service) autonomyOperations() map[Operation]binding {
 		OpRunSchedule:    {identity.ScopeManage, operation(s.runSchedule)},
 		OpDeleteSchedule: {identity.ScopeManage, operation(s.deleteSchedule)},
 		OpListSkills:     {identity.ScopeAgent, operation(s.listSkills)},
+		OpReadSkill:      {identity.ScopeAgent, operation(s.readSkill)},
 		OpSkillVersions:  {identity.ScopeAgent, operation(s.skillVersions)},
 		OpGetSkill:       {identity.ScopeAgent, operation(s.getSkill)},
 		OpWriteSkill:     {identity.ScopeManage, operation(s.writeSkill)},
@@ -138,6 +140,15 @@ func (s *Service) deleteSchedule(ctx context.Context, c identity.Caller, r ByID)
 
 func (s *Service) listSkills(ctx context.Context, c identity.Caller, _ Empty) (List[skills.Summary], error) {
 	return list(s.Skills.Available(ctx, c.User.ID))
+}
+
+// SkillText names an available skill.
+type SkillText struct {
+	Name string `query:"name" json:"-"`
+}
+
+func (s *Service) readSkill(ctx context.Context, c identity.Caller, r SkillText) (skills.Document, error) {
+	return s.Skills.Open(ctx, c.User.ID, r.Name, "")
 }
 
 // SkillQuery filters versions by status.

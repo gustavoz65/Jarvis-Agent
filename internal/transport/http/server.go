@@ -112,6 +112,7 @@ var autonomyRoutes = []route{
 	{"DELETE /v1/schedules/{id}", api.OpDeleteSchedule, decode[api.ByID], encode(204)},
 	{"GET /v1/skills", api.OpListSkills, decode[api.Empty], encode(200)},
 	{"POST /v1/skills", api.OpWriteSkill, decode[api.WriteSkillRequest], encode(201)},
+	{"GET /v1/skills/text", api.OpReadSkill, decode[api.SkillText], encode(200)},
 	{"GET /v1/skills/versions", api.OpSkillVersions, decode[api.SkillQuery], encode(200)},
 	{"GET /v1/skills/{id}/versions/{version}", api.OpGetSkill, decode[api.SkillVersionRequest], encode(200)},
 	{"POST /v1/skills/{id}/versions/{version}", api.OpDecideSkill, decode[api.SkillVersionRequest], encode(200)},

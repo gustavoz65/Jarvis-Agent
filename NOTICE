@@ -13,6 +13,20 @@ The Go code is original. These parts adapt text or rules of Hermes Agent:
   - internal/contextwindow: sections of the compaction summary and its reference-only prefix
   - internal/agent: guardrail thresholds, parallel planning rules, guidance to the model
   - internal/llm/nvidia: request adjustments for NVIDIA NIM and Moonshot tool schemas
+  - internal/skills/bundled: the skills listed below, translated into Portuguese and rewritten for the
+    tools of Jarvis
+
+Of these skills, all under the MIT License, whose text is in LICENSE:
+
+  - achar-a-causa, teste-primeiro and revisar-codigo come from Hermes Agent, which adapted them from
+    superpowers by Jesse Vincent (https://github.com/obra/superpowers); revisar-codigo also has parts by
+    MorAlekss
+  - texto-humano comes from humanizer (https://github.com/blader/humanizer), Copyright (c) 2025 Siqi Chen,
+    ported by Hermes Agent
+  - github, vigiar-noticias, vigiar-preco, ata-de-reuniao, documento-em-tarefas and revisao-da-semana
+    come from Hermes Agent, by Ben Barclay
+  - docker (by sprmn24), depurar-api (by eren-karakus0), pesquisa-com-fontes (by Teknium) and
+    simplificar-codigo come from Hermes Agent
 
 The firmware for the ESP32, which released binaries of jarvis carry, contains these works:
 
