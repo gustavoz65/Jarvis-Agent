@@ -72,7 +72,8 @@ Se a sua versão ainda não tem `jarvis update`, rode de novo o comando de insta
 | `jarvis device` | Os aparelhos; `add` conecta um |
 | `jarvis connection` | Os serviços conectados por MCP; `add` conecta um |
 | `jarvis vault` | Os logins que ele pode usar no navegador, sem ver a senha; `add` guarda um |
-| `jarvis skill` | Os procedimentos que ele aprendeu e propôs; `aprovar` deixa ele usar |
+| `jarvis skill` | As [skills](#skills): lista, abre, e decide sobre as que ele propôs |
+| `jarvis skill editar` | Muda uma skill que já existe, no seu editor de texto |
 | `jarvis rules` | O que ele faz sem perguntar; `remove` volta a perguntar |
 | `jarvis help` | Todos os comandos |
 
@@ -183,7 +184,27 @@ binários no sistema ou monte a sua imagem.
 Um comando de terminal aprovado roda com o usuário do processo. O contêiner é o isolamento; não monte
 nele o que o agente não deve ler.
 
-As skills do Hermes são lidas sem alteração:
+## Skills
+
+Uma skill é um texto que ensina um jeito de trabalhar. O Jarvis vê o nome e a descrição de todas, e abre a que
+serve para o pedido. Estas vêm com o programa, e o `jarvis update` traz as novas versões:
+
+| Grupo | Skills |
+|---|---|
+| Programação | `achar-a-causa`, `teste-primeiro`, `revisar-codigo`, `simplificar-codigo`, `github`, `docker`, `depurar-api` |
+| Pesquisa e texto | `pesquisa-com-fontes`, `texto-humano`, `vigiar-noticias`, `vigiar-preco` |
+| Dia a dia | `ata-de-reuniao`, `documento-em-tarefas`, `revisao-da-semana` |
+| Casa | `rotinas-da-casa`, `aparelhos-e-esp32` |
+| O próprio Jarvis | `ajuda-do-jarvis`, `escrever-skill` |
+
+- **Criar:** peça na conversa, como "cria uma skill para o meu relatório de sexta". Ele escreve e propõe, e só
+  usa depois que você ler e aceitar no `jarvis skill`.
+- **Mudar:** `jarvis skill editar` abre o texto no Bloco de Notas, no Windows, ou no `nano`. A variável
+  `EDITOR` escolhe outro. A sua versão de uma skill que veio com o programa vale no lugar dela e não se perde
+  na atualização; no `jarvis skill` você volta para a original.
+- **Quando vale:** a mudança conta a partir da próxima conversa.
+
+O formato é o `SKILL.md` do Hermes, então as dele também servem:
 `JARVIS_SKILL_DIRS=/caminho/hermes-agent/skills,/caminho/hermes-agent/optional-skills`.
 
 ## Dispositivos
