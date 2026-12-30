@@ -94,6 +94,13 @@ func New(path string, dial Dial, logins Logins, log *slog.Logger) *Browser {
 	return &Browser{path: path, dial: dial, logins: logins, log: log, tabs: map[uuid.UUID]*tab{}}
 }
 
+// Check starts Chromium, which tells whether it is installed and works. The end of ctx stops it.
+func (b *Browser) Check(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.start(ctx)
+}
+
 // Close stops Chromium.
 func (b *Browser) Close() {
 	b.mu.Lock()
@@ -116,8 +123,8 @@ func (b *Browser) stop() {
 	}
 }
 
-// start requires the lock.
-func (b *Browser) start() error {
+// start requires the lock. Chromium runs until stop, or until the end of ctx.
+func (b *Browser) start(ctx context.Context) error {
 	if b.proc != nil && b.proc.ctx.Err() == nil {
 		return nil
 	}
@@ -146,7 +153,7 @@ func (b *Browser) start() error {
 	if os.Geteuid() == 0 { // chromedp turns the sandbox off, since Chromium refuses to start otherwise
 		b.log.Warn("Chromium runs without its sandbox because this process is root; run it as another user")
 	}
-	alloc, stopAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
+	alloc, stopAlloc := chromedp.NewExecAllocator(ctx, opts...)
 	ctx, stopBrowser := chromedp.NewContext(alloc, chromedp.WithErrorf(func(f string, a ...any) { b.log.Debug("chromium", "msg", fmt.Sprintf(f, a...)) }))
 	stop := func() { stopBrowser(); stopAlloc() }
 	if err := chromedp.Do(ctx); err != nil {
@@ -204,7 +211,7 @@ func (b *Browser) open(session uuid.UUID) (*tab, error) {
 	if len(b.tabs) >= maxTabs {
 		return nil, apperr.Unavailablef("%d conversations are already using the browser", len(b.tabs))
 	}
-	if err := b.start(); err != nil {
+	if err := b.start(context.Background()); err != nil {
 		return nil, apperr.Unavailablef("%v", err)
 	}
 	ctx, stop := chromedp.NewContext(b.proc.ctx, chromedp.WithNewBrowserContext())

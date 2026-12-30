@@ -68,13 +68,9 @@ func TestSetupOfTheModel(t *testing.T) {
 		t.Errorf("another service: %v %v\n%s", err, w.set, out)
 	}
 	// With the data in a container, Enter keeps the model of the service, and the other containers.
-	w, out = answering(map[string]string{"DATABASE_URL": "elsewhere", "JARVIS_CONTAINERS": "jarvis-db,jarvis-ollama,jarvis-search", "NVIDIA_BASE_URL": address, "NVIDIA_API_KEY": "k", "JARVIS_LLM_PROVIDER": "nvidia", "JARVIS_LLM_MODEL": nemotron}, "2", "", "", "", "", "")
-	step, err := w.start(t.Context())
-	if err == nil {
-		err = step(t.Context())
-	}
-	if err != nil || w.set["JARVIS_CONTAINERS"] != "jarvis-db,jarvis-search" || w.set["JARVIS_LLM_MODEL"] != nemotron {
-		t.Errorf("only the model: %v %v\n%s", err, w.set, out)
+	w, out = answering(map[string]string{"DATABASE_URL": "elsewhere", "JARVIS_CONTAINERS": "jarvis-db,jarvis-ollama,jarvis-search", "NVIDIA_BASE_URL": address, "NVIDIA_API_KEY": "k", "JARVIS_LLM_PROVIDER": "nvidia", "JARVIS_LLM_MODEL": nemotron}, "", "", "", "", "")
+	if err := w.modelAgain(t.Context()); err != nil || w.set["JARVIS_CONTAINERS"] != "jarvis-db,jarvis-search" || w.set["JARVIS_LLM_MODEL"] != nemotron {
+		t.Errorf("only the model: %v\n%s", w.set, out)
 	}
 }
 

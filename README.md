@@ -68,7 +68,7 @@ Se a sua versão ainda não tem `jarvis update`, rode de novo o comando de insta
 | `jarvis` | Abre a conversa; na primeira vez, configura |
 | `jarvis liga o pc` | Manda o pedido e sai |
 | `jarvis -c e a impressora` | Continua a última conversa |
-| `jarvis setup` | Muda a configuração |
+| `jarvis setup` | Mostra o que funciona, e muda uma parte de cada vez |
 | `jarvis board` | O quadro: o que ele faz em segundo plano e o que espera você |
 | `jarvis device` | Os aparelhos; `add` conecta um |
 | `jarvis connection` | Os serviços conectados por MCP; `add` conecta um |
@@ -108,8 +108,23 @@ Dentro da conversa, `/` mostra os comandos:
 | 2. Tudo nesta máquina | O Jarvis sobe um contêiner PostgreSQL | O Jarvis sobe um contêiner Ollama e baixa o modelo, ou você cola uma chave |
 | 3. Servidor | Só o endereço de um Jarvis que já está no ar, e um token | |
 
-Com o Jarvis já configurado, ele pergunta antes se você quer passar por tudo ou mudar só o modelo, só as ferramentas ou
-só imagens e voz. Enter mantém o que está gravado.
+Com o Jarvis já configurado, `jarvis setup` testa o que está ligado e mostra um painel:
+
+```text
+O que está configurado
+   1 ✓ Banco de dados  nesta máquina, no Docker
+   2 ✓ Modelo          NVIDIA · nvidia/nemotron-3-ultra-550b-a55b
+   3 ✓ Arquivos        /home/voce/jarvis
+   4 ✓ Comandos        ligado, com os seus logins do git e do gh
+   5 – Scripts Python  desligado
+   6 ✗ Busca na web    Brave Search
+                       o motivo aparece aqui
+   ...
+```
+
+O número de uma parte muda só ela, e o resto fica como está; Enter mantém cada valor gravado. `testar` testa de novo e
+`tudo` passa por todas as perguntas, como na primeira vez. Para ir direto a uma parte: `jarvis setup voz`,
+`jarvis setup modelo`, `jarvis setup busca`. O teste da voz só consulta o serviço, sem falar, então não gasta crédito.
 
 As credenciais vão para o cofre de senhas do sistema (Keychain, Credential Manager ou Secret Service).
 Onde ele não existe, ficam em um arquivo que só o seu usuário lê, e o setup avisa. Uma variável de

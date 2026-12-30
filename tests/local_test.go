@@ -173,12 +173,26 @@ func TestOneMachine(t *testing.T) {
 		t.Errorf("the city: %s", out)
 	}
 
-	// With something stored, one part can be changed alone, and Enter keeps the rest.
-	if out := s.cli("2\n\n\n\n\n\n", "setup"); !strings.Contains(out, "[some-model]") || !strings.Contains(out, "The model answered") || strings.Contains(out, "PostgreSQL") {
+	// With something stored, the setup shows what works, and changes one part alone.
+	stored, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := strings.Join(strings.Fields(s.cli("\n", "setup")), " "); strings.Count(out, "✓") != 6 || !strings.Contains(out, "✓ Model another service · some-model") || !strings.Contains(out, "✓ You Ana · Dr. Ana · Cuiabá") || !strings.Contains(out, "– Voice off") {
+		t.Errorf("what is configured: %s", out)
+	}
+	if out := s.cli("2\n\n\n\n\n\n\n", "setup"); !strings.Contains(out, "[some-model]") || !strings.Contains(out, "The model answered") || strings.Contains(out, "PostgreSQL") {
 		t.Errorf("only the model: %s", out)
 	}
-	if out := s.cli("4\nn\n", "setup"); !strings.Contains(out, "pictures and speech") || !strings.Contains(out, "You are Ana") || strings.Contains(out, "Model:") {
-		t.Errorf("only pictures and voice: %s", out)
+	if out := s.cli("y\n", "setup", "browser"); !strings.Contains(out, "Stored in") || strings.Contains(out, "✓") {
+		t.Errorf("only the browser: %s", out)
+	}
+	if out := s.cli("", "user", "list"); !strings.Contains(out, "browser:use") {
+		t.Errorf("the user may not use what the setup turned on: %s", out)
+	}
+	s.cli("n\n", "setup", "browser")
+	if now, err := os.ReadFile(config); err != nil || !bytes.Equal(now, stored) {
+		t.Errorf("after changing one part and changing it back: %v\n%s\n%s", err, stored, now)
 	}
 
 	if out := s.cli("", "what", "time", "is", "it"); out != "heard 4 words\n" {

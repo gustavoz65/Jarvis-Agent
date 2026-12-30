@@ -135,6 +135,16 @@ func AboutVoice(ctx context.Context, c config.Config) (about, made string, err e
 	return strings.Join(parts, " · "), made, nil
 }
 
+// VoiceCredits returns what is left at the service that speaks, and what the plan has. Both are zero when
+// it does not say.
+func VoiceCredits(ctx context.Context, c config.Config) (left, limit int64, err error) {
+	if c.Tools.Media.Speech.Provider != "elevenlabs" {
+		return 0, 0, nil
+	}
+	used, limit, err := newElevenLabs(c).Credits(ctx)
+	return max(0, limit-used), limit, err
+}
+
 // CheckVision shows a red picture to the model that sees and returns what it says.
 func CheckVision(ctx context.Context, c config.Config) (string, error) {
 	a := &App{Config: c, Log: slog.New(slog.DiscardHandler)}

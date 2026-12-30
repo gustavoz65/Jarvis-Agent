@@ -35,13 +35,16 @@ func (w *wizard) media(ctx context.Context) error {
 		return err
 	}
 	if w.set["NVIDIA_API_KEY"] != "" && w.set["JARVIS_WORKSPACE"] != "" { // the pictures go to the folder
-		err := w.ability(ctx, tr("May it make pictures, with the FLUX model of NVIDIA?", "Ele pode criar imagens, com o modelo FLUX da NVIDIA?"), tr("making a picture", "criando uma imagem"),
-			map[string]string{"JARVIS_IMAGE_PROVIDER": "nvidia", "JARVIS_IMAGE_MODEL": "black-forest-labs/flux.2-klein-4b"}, app.CheckPainter)
-		if err != nil {
+		if err := w.painter(ctx); err != nil {
 			return err
 		}
 	}
 	return w.speech(ctx)
+}
+
+func (w *wizard) painter(ctx context.Context) error {
+	return w.ability(ctx, tr("May it make pictures, with the FLUX model of NVIDIA?", "Ele pode criar imagens, com o modelo FLUX da NVIDIA?"), tr("making a picture", "criando uma imagem"),
+		map[string]string{"JARVIS_IMAGE_PROVIDER": "nvidia", "JARVIS_IMAGE_MODEL": "black-forest-labs/flux.2-klein-4b"}, app.CheckPainter)
 }
 
 // speech picks who speaks the answers.
@@ -188,7 +191,7 @@ func (w *wizard) libraryVoice(ctx context.Context, s voiceService, voice string)
 
 // tryVoice says whose voice it is, and lets the user hear it. It also tells whether the key was refused.
 func (w *wizard) tryVoice(ctx context.Context, s voiceService, id string) (good, refused bool, err error) {
-	cfg, err := voiceConfig(environment{lookup: func(name string) (string, bool) {
+	cfg, err := configWithoutDatabase(environment{lookup: func(name string) (string, bool) {
 		if v, ok := map[string]string{"JARVIS_SPEECH_PROVIDER": s.provider, "JARVIS_SPEECH_VOICE": id}[name]; ok {
 			return v, true
 		}

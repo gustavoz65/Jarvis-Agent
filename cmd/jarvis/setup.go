@@ -42,9 +42,12 @@ type wizard struct {
 	*console
 	set  map[string]string
 	skip atomic.Pointer[context.CancelFunc] // what Ctrl-C ends instead of the setup, while it is set
+
+	asleep map[string]error // the containers that did not start, and why
+	limit  time.Duration    // of a test; zero is testLimit
 }
 
-func setup(ctx context.Context, env environment, _ []string) error {
+func setup(ctx context.Context, env environment, args []string) error {
 	ctx, leave := context.WithCancel(ctx)
 	defer leave()
 	w := &wizard{env: env, console: newConsole(env), set: maps.Clone(env.settings.values)}
@@ -67,7 +70,7 @@ func setup(ctx context.Context, env environment, _ []string) error {
 		}
 	}()
 	w.screen.start(app.Version)
-	err := w.run(ctx)
+	err := w.run(ctx, args)
 	if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
 		return errors.New(tr("setup was left; nothing was stored", "a configuração foi interrompida; nada foi gravado"))
 	}
@@ -76,7 +79,19 @@ func setup(ctx context.Context, env environment, _ []string) error {
 
 func (w *wizard) say(format string, a ...any) { w.printf(format+"\n", a...) }
 
-func (w *wizard) run(ctx context.Context) error {
+// run goes through everything the first time. After that it shows what there is, to change one part.
+func (w *wizard) run(ctx context.Context, words []string) error {
+	if locked := w.env.settings.locked; locked != nil {
+		w.failed(locked)
+	}
+	if _, configured := w.set["DATABASE_URL"]; configured || w.set["JARVIS_URL"] != "" {
+		if len(words) > 0 {
+			return w.changeOne(ctx, strings.Join(words, " "))
+		}
+		if all, err := w.panel(ctx); err != nil || !all {
+			return err
+		}
+	}
 	w.say(tr("This configures Jarvis on this machine. Enter accepts what is in brackets.\n", "Vamos configurar o Jarvis nesta máquina. Enter aceita o que está entre colchetes.\n"))
 	step, err := w.start(ctx)
 	if err != nil {
@@ -85,7 +100,18 @@ func (w *wizard) run(ctx context.Context) error {
 	if err := step(ctx); err != nil {
 		return err
 	}
-	exposed, err := w.env.settings.save(w.set)
+	if err := w.store(); err != nil {
+		return err
+	}
+	w.say(tr("Type `jarvis` to talk, or `jarvis` and what you want.", "Digite `jarvis` para conversar, ou `jarvis` e o que você quer."))
+	w.say(tr("`jarvis setup` again shows what works, and changes one part at a time.", "`jarvis setup` de novo mostra o que funciona, e muda uma parte de cada vez."))
+	w.say(tr("`jarvis device add` connects a computer or a device of your home.", "`jarvis device add` conecta um computador ou um aparelho da sua casa."))
+	return nil
+}
+
+// store writes the settings, and tells where they are.
+func (w *wizard) store() error {
+	exposed, err := w.env.settings.save(maps.Clone(w.set))
 	if err != nil {
 		return err
 	}
@@ -93,33 +119,11 @@ func (w *wizard) run(ctx context.Context) error {
 	if len(exposed) > 0 {
 		w.say(tr("This system has no keychain, so these credentials are in that file, which only you can read: %s", "Este sistema não tem um cofre de senhas, então estas credenciais ficaram nesse arquivo, que só você pode ler: %s"), strings.Join(exposed, ", "))
 	}
-	w.say(tr("Type `jarvis` to talk, or `jarvis` and what you want.", "Digite `jarvis` para conversar, ou `jarvis` e o que você quer."))
-	w.say(tr("`jarvis device add` connects a computer or a device of your home.", "`jarvis device add` conecta um computador ou um aparelho da sua casa."))
 	return nil
 }
 
 // start asks where the processing and the data will be.
 func (w *wizard) start(ctx context.Context) (func(context.Context) error, error) {
-	if w.set["DATABASE_URL"] != "" && w.set["JARVIS_URL"] == "" {
-		w.options([]string{
-			tr("Go through everything.", "Passar por tudo."),
-			tr("Change only the model.", "Mudar só o modelo."),
-			tr("Change only the tools: files, commands, web, browser and screen.", "Mudar só as ferramentas: arquivos, comandos, web, navegador e tela."),
-			tr("Change only pictures and voice.", "Mudar só imagens e voz."),
-		})
-		choice, err := w.choose(ctx, tr("Which one?", "Qual?"), "1", "1", "2", "3", "4")
-		if err != nil {
-			return nil, err
-		}
-		switch choice {
-		case "2":
-			return w.modelAgain, nil
-		case "3":
-			return func(ctx context.Context) error { return w.again(ctx, w.tools) }, nil
-		case "4":
-			return func(ctx context.Context) error { return w.again(ctx, w.media) }, nil
-		}
-	}
 	w.options([]string{
 		tr("Your own services: you paste the database connection and the key of the model.", "Seus serviços: você cola a conexão do banco e a chave do modelo."),
 		tr("All on this machine: Docker runs the database, and the model too if you want.", "Tudo nesta máquina: o Docker roda o banco, e também o modelo se você quiser."),
@@ -268,14 +272,6 @@ func inOrder(ctx context.Context, steps ...func(context.Context) error) error {
 		}
 	}
 	return nil
-}
-
-// again repeats one step. The user may need another permission for what it turned on.
-func (w *wizard) again(ctx context.Context, step func(context.Context) error) error {
-	if w.keepsData() {
-		return inOrder(ctx, w.localDatabase, step, w.user)
-	}
-	return inOrder(ctx, step, w.user)
 }
 
 func (w *wizard) modelAgain(ctx context.Context) error {
@@ -532,6 +528,16 @@ func or(a, b string) string {
 func (w *wizard) tools(ctx context.Context) error {
 	w.heading(tr("Tools", "Ferramentas"))
 	w.say(tr("Whatever changes something asks you first, showing exactly what it will do.", "O que muda alguma coisa pede a sua permissão antes, mostrando exatamente o que vai fazer."))
+	if err := inOrder(ctx, w.folder, w.commands, w.sandbox, w.search, w.browser, w.programs); err != nil {
+		return err
+	}
+	if w.set[vaultKey] == "" {
+		w.set[vaultKey] = security.NewKey()
+	}
+	return nil
+}
+
+func (w *wizard) folder(ctx context.Context) error {
 	dir := w.set["JARVIS_WORKSPACE"]
 	if home, err := os.UserHomeDir(); err == nil && dir == "" {
 		dir = filepath.Join(home, "jarvis")
@@ -541,52 +547,58 @@ func (w *wizard) tools(ctx context.Context) error {
 		return err
 	}
 	delete(w.set, "JARVIS_WORKSPACE")
-	terminal, logins := false, false
-	if dir != "none" {
-		if dir, err = filepath.Abs(expandHome(dir)); err == nil {
-			err = os.MkdirAll(dir, 0o750)
-		}
-		if err != nil {
-			return err
-		}
-		w.set["JARVIS_WORKSPACE"] = dir
-		if shell, _ := terminalTool.FindShell(); shell == "" {
-			w.say("%s", tr("To run commands it needs Git for Windows, which brings the shell: winget install --id Git.Git -e. Then run jarvis setup again.",
-				"Para rodar comandos ele precisa do Git for Windows, que traz o shell: winget install --id Git.Git -e. Depois rode jarvis setup de novo."))
-		} else if terminal, err = w.yes(ctx, tr("May it run commands? They run as you, with your access to this machine.", "Ele pode rodar comandos? Eles rodam como você, com o seu acesso a esta máquina."), w.set["JARVIS_TERMINAL_ENABLED"] == "true"); err != nil {
-			return err
-		}
+	if dir == "none" {
+		w.set["JARVIS_TERMINAL_ENABLED"], w.set["JARVIS_TERMINAL_LOGINS"] = "false", "false"
+		return nil
 	}
-	if terminal {
-		if logins, err = w.yes(ctx, tr("May those commands use your logins of git, gh and other programs? It needs that to send code to GitHub. You still approve each command.",
-			"Esses comandos podem usar os seus logins do git, do gh e de outros programas? Ele precisa disso para enviar código ao GitHub. Você continua aprovando cada comando."), w.set["JARVIS_TERMINAL_LOGINS"] == "true"); err != nil {
-			return err
-		}
+	if dir, err = filepath.Abs(expandHome(dir)); err == nil {
+		err = os.MkdirAll(dir, 0o750)
 	}
-	w.set["JARVIS_TERMINAL_ENABLED"], w.set["JARVIS_TERMINAL_LOGINS"] = strconv.FormatBool(terminal), strconv.FormatBool(logins)
-	if err := w.sandbox(ctx); err != nil {
+	w.set["JARVIS_WORKSPACE"] = dir
+	return err
+}
+
+func (w *wizard) commands(ctx context.Context) error {
+	had, logins := w.set["JARVIS_TERMINAL_ENABLED"] == "true", w.set["JARVIS_TERMINAL_LOGINS"] == "true"
+	w.set["JARVIS_TERMINAL_ENABLED"], w.set["JARVIS_TERMINAL_LOGINS"] = "false", "false"
+	if w.set["JARVIS_WORKSPACE"] == "" {
+		w.say("%s", tr("Without a folder it does not run commands.", "Sem uma pasta ele não roda comandos."))
+		return nil
+	}
+	if shell, _ := terminalTool.FindShell(); shell == "" {
+		w.say("%s", tr("To run commands it needs Git for Windows, which brings the shell: winget install --id Git.Git -e. Then run jarvis setup again.",
+			"Para rodar comandos ele precisa do Git for Windows, que traz o shell: winget install --id Git.Git -e. Depois rode jarvis setup de novo."))
+		return nil
+	}
+	yes, err := w.yes(ctx, tr("May it run commands? They run as you, with your access to this machine.", "Ele pode rodar comandos? Eles rodam como você, com o seu acesso a esta máquina."), had)
+	if err != nil || !yes {
 		return err
 	}
-	if err := w.search(ctx); err != nil {
-		return err
+	logins, err = w.yes(ctx, tr("May those commands use your logins of git, gh and other programs? It needs that to send code to GitHub. You still approve each command.",
+		"Esses comandos podem usar os seus logins do git, do gh e de outros programas? Ele precisa disso para enviar código ao GitHub. Você continua aprovando cada comando."), logins)
+	w.set["JARVIS_TERMINAL_ENABLED"], w.set["JARVIS_TERMINAL_LOGINS"] = "true", strconv.FormatBool(logins)
+	return err
+}
+
+func (w *wizard) browser(ctx context.Context) error {
+	yes, err := w.yes(ctx, tr("May it use a browser? Needs Chrome or Chromium installed.", "Ele pode usar um navegador? Precisa do Chrome ou Chromium instalado."), w.set["JARVIS_BROWSER_ENABLED"] == "true")
+	if err == nil {
+		w.set["JARVIS_BROWSER_ENABLED"] = strconv.FormatBool(yes)
 	}
-	browser, err := w.yes(ctx, tr("May it use a browser? Needs Chrome or Chromium installed.", "Ele pode usar um navegador? Precisa do Chrome ou Chromium instalado."), w.set["JARVIS_BROWSER_ENABLED"] == "true")
-	if err != nil {
-		return err
+	return err
+}
+
+// programs asks about those on the screen, which only Windows lets it use.
+func (w *wizard) programs(ctx context.Context) error {
+	if runtime.GOOS != "windows" {
+		return nil
 	}
-	w.set["JARVIS_BROWSER_ENABLED"] = strconv.FormatBool(browser)
-	if runtime.GOOS == "windows" {
-		screen, err := w.yes(ctx, tr("May it use the programs on the screen? What a window shows then goes to the model. It asks before clicking or typing.",
-			"Ele pode usar os programas na tela? O que uma janela mostra vai então para o modelo. Ele pergunta antes de clicar ou digitar."), w.set["JARVIS_SCREEN_ENABLED"] == "true")
-		if err != nil {
-			return err
-		}
-		w.set["JARVIS_SCREEN_ENABLED"] = strconv.FormatBool(screen)
+	yes, err := w.yes(ctx, tr("May it use the programs on the screen? What a window shows then goes to the model. It asks before clicking or typing.",
+		"Ele pode usar os programas na tela? O que uma janela mostra vai então para o modelo. Ele pergunta antes de clicar ou digitar."), w.set["JARVIS_SCREEN_ENABLED"] == "true")
+	if err == nil {
+		w.set["JARVIS_SCREEN_ENABLED"] = strconv.FormatBool(yes)
 	}
-	if w.set[vaultKey] == "" {
-		w.set[vaultKey] = security.NewKey()
-	}
-	return nil
+	return err
 }
 
 // sandbox offers scripts when this machine can isolate them.
@@ -599,6 +611,7 @@ func (w *wizard) sandbox(ctx context.Context) error {
 	}
 	delete(w.set, "JARVIS_CODE_SANDBOX")
 	if chosen == "" {
+		w.say("%s", tr("Scripts of its own need Docker running, to isolate them.", "Para rodar scripts próprios ele precisa do Docker aberto, que os isola."))
 		return nil
 	}
 	yes, err := w.yes(ctx, tr("May it run Python scripts of its own? They run isolated, without network or your files.", "Ele pode rodar scripts Python próprios? Eles rodam isolados, sem rede e sem os seus arquivos."), had)
@@ -627,24 +640,14 @@ func expandHome(p string) string {
 }
 
 // user picks who talks from this machine, and lets that user use the tools chosen above.
-func (w *wizard) user(ctx context.Context) error {
+func (w *wizard) user(ctx context.Context) error { return w.identify(ctx, false) }
+
+// identify is user. With again it also asks how to treat a user who already said it.
+func (w *wizard) identify(ctx context.Context, again bool) error {
 	return w.withDatabase(ctx, func(s *postgres.Store) error {
 		users, err := s.Users(ctx)
 		if err != nil {
 			return err
-		}
-		want := permissions.Defaults()
-		if w.set["JARVIS_TERMINAL_ENABLED"] == "true" {
-			want = append(want, permissions.TerminalExec)
-		}
-		if w.set["JARVIS_CODE_SANDBOX"] != "" {
-			want = append(want, permissions.CodeRun)
-		}
-		if w.set["JARVIS_BROWSER_ENABLED"] == "true" {
-			want = append(want, permissions.BrowserUse)
-		}
-		if w.set["JARVIS_SCREEN_ENABLED"] == "true" {
-			want = append(want, permissions.ScreenControl)
 		}
 		if len(users) == 0 {
 			name := ""
@@ -654,7 +657,7 @@ func (w *wizard) user(ctx context.Context) error {
 			if name, err = w.text(ctx, tr("\nWhat is your name?", "\nQual é o seu nome?"), name); err != nil {
 				return err
 			}
-			u, err := identity.NewService(s).CreateUser(ctx, name, want)
+			u, err := identity.NewService(s).CreateUser(ctx, name, w.wanted())
 			if err != nil {
 				return err
 			}
@@ -681,21 +684,47 @@ func (w *wizard) user(ctx context.Context) error {
 		}
 		w.set["JARVIS_USER"] = chosen.ID.String()
 		w.say(tr("You are %s.", "Você é %s."), printable(chosen.Name))
-		// The permissions belong to the user, on every machine; the settings of each machine still say
-		// which tools exist there.
-		for _, p := range []string{permissions.TerminalExec, permissions.CodeRun, permissions.BrowserUse, permissions.ScreenControl, permissions.MediaUse} {
-			if slices.Contains(want, p) && !slices.Contains(chosen.Permissions, p) {
-				chosen.Permissions = append(chosen.Permissions, p)
-				if err := s.SetUserPermissions(ctx, chosen.ID, chosen.Permissions); err != nil {
-					return err
-				}
-			}
+		if err := w.permit(ctx, s, chosen); err != nil {
+			return err
 		}
-		if chosen.Preferences[identity.Called] != "" {
+		if !again && chosen.Preferences[identity.Called] != "" {
 			return nil // asked before; /profile changes it
 		}
 		return w.manners(ctx, s, chosen)
 	})
+}
+
+// wanted are the permissions for what is turned on here.
+func (w *wizard) wanted() []string {
+	want := permissions.Defaults()
+	if w.set["JARVIS_TERMINAL_ENABLED"] == "true" {
+		want = append(want, permissions.TerminalExec)
+	}
+	if w.set["JARVIS_CODE_SANDBOX"] != "" {
+		want = append(want, permissions.CodeRun)
+	}
+	if w.set["JARVIS_BROWSER_ENABLED"] == "true" {
+		want = append(want, permissions.BrowserUse)
+	}
+	if w.set["JARVIS_SCREEN_ENABLED"] == "true" {
+		want = append(want, permissions.ScreenControl)
+	}
+	return want
+}
+
+// permit lets the user use what is turned on here. The permissions belong to the user, on every machine;
+// the settings of each machine still say which tools exist there.
+func (w *wizard) permit(ctx context.Context, s *postgres.Store, u identity.User) error {
+	want, had := w.wanted(), len(u.Permissions)
+	for _, p := range []string{permissions.TerminalExec, permissions.CodeRun, permissions.BrowserUse, permissions.ScreenControl, permissions.MediaUse} {
+		if slices.Contains(want, p) && !slices.Contains(u.Permissions, p) {
+			u.Permissions = append(u.Permissions, p)
+		}
+	}
+	if len(u.Permissions) == had {
+		return nil
+	}
+	return s.SetUserPermissions(ctx, u.ID, u.Permissions)
 }
 
 // manners asks how to treat the user, and where they are.

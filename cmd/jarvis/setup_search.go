@@ -77,9 +77,13 @@ func (w *wizard) localSearch(ctx context.Context) error {
 func (w *wizard) trySearch(ctx context.Context) error {
 	w.busy(tr("trying a search", "testando uma busca"))
 	defer w.rest()
+	return findSomething(ctx, func(name string) string { return w.set[name] })
+}
+
+func findSomething(ctx context.Context, value func(string) string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	s, err := web.NewSearch(w.set["JARVIS_SEARCH_PROVIDER"], w.set["JARVIS_SEARCH_URL"], w.set[searchKey])
+	s, err := web.NewSearch(value("JARVIS_SEARCH_PROVIDER"), value("JARVIS_SEARCH_URL"), value(searchKey))
 	if err == nil {
 		_, err = s.Find(ctx, "golang", 3)
 	}

@@ -38,7 +38,7 @@ jarvis.exemplo.com {
 }
 ```
 
-No seu computador, rode `jarvis setup`, escolha **3. Servidor** e informe `https://jarvis.exemplo.com` e o token.
+No seu computador, rode `jarvis setup` (se ele já estiver configurado, responda `tudo`), escolha **3. Servidor** e informe `https://jarvis.exemplo.com` e o token.
 
 ## 2. Placa
 

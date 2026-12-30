@@ -47,7 +47,7 @@ func commands() map[string]command {
 		"skill":        {"[edit [NAME]]", "the procedures the agent follows; read, change and approve them", interruptible(skillCommand)},
 		"rules":        {"[remove RULE]", "what runs without asking, or never runs, because you said so", interruptible(rulesCommand)},
 		"vault":        {"[add | remove NAME]", "the logins the agent may use without seeing the password", interruptible(vaultCommand)},
-		"setup":        {"", "configure this machine", setup},
+		"setup":        {"[PART]", "show what works and change it, or change one part, as in jarvis setup voice", setup},
 		"serve":        {"[-addr HOST:PORT]", "run the API and the background work here, until stopped", interruptible(serve)},
 		"update":       {"", "install the newest version over this one", interruptible(update)},
 		"uninstall":    {"", "remove the command, and its data if you want", interruptible(uninstall)},

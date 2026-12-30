@@ -49,6 +49,16 @@ type Voice struct {
 	Labels      map[string]string `json:"labels"`
 }
 
+// Credits returns how many characters were spoken in this period, and how many the plan has.
+func (s *Speaker) Credits(ctx context.Context) (used, limit int64, err error) {
+	var plan struct {
+		Used  int64 `json:"character_count"`
+		Limit int64 `json:"character_limit"`
+	}
+	err = s.c.Request(ctx, http.MethodGet, "/v1/user/subscription", nil, &plan)
+	return plan.Used, plan.Limit, err
+}
+
 // About looks the voice up.
 func (s *Speaker) About(ctx context.Context) (v Voice, err error) {
 	return v, s.c.Request(ctx, http.MethodGet, "/v1/voices/"+url.PathEscape(s.voice), nil, &v)

@@ -438,7 +438,7 @@ func (c *chatter) forget(ctx context.Context) error {
 	}
 	c.session = ""
 	c.voice.hush() // what is being said would be stored
-	if cfg, err := voiceConfig(c.env); err != nil {
+	if cfg, err := configWithoutDatabase(c.env); err != nil {
 		return err
 	} else if err := os.RemoveAll(said(cfg)); err != nil {
 		return err

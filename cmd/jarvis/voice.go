@@ -38,7 +38,7 @@ func newAloud(env environment) (*aloud, error) {
 	if provider, _ := env.lookup("JARVIS_SPEECH_PROVIDER"); provider == "" || provider == "system" {
 		return a, nil
 	}
-	cfg, err := voiceConfig(env)
+	cfg, err := configWithoutDatabase(env)
 	if err != nil {
 		return nil, err
 	}
@@ -52,8 +52,8 @@ func newAloud(env environment) (*aloud, error) {
 	return a, nil
 }
 
-// voiceConfig is the configuration for the voice alone. The database may be on the server, far from here.
-func voiceConfig(env environment) (config.Config, error) {
+// configWithoutDatabase is the configuration for the voice alone. The database may be on the server, far from here.
+func configWithoutDatabase(env environment) (config.Config, error) {
 	return localConfig(environment{lookup: func(name string) (string, bool) {
 		v, ok := env.lookup(name)
 		if name == "DATABASE_URL" && v == "" {

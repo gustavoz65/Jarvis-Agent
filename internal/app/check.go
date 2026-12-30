@@ -8,6 +8,8 @@ import (
 
 	"github.com/gustavoz65/jarvis-agent/internal/config"
 	"github.com/gustavoz65/jarvis-agent/internal/llm"
+	"github.com/gustavoz65/jarvis-agent/internal/security"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/browser"
 )
 
 // checkLimit is generous because hosted models may have a queue, or be started by the first message.
@@ -33,4 +35,11 @@ func CheckModel(ctx context.Context, cfg config.LLM) error {
 		return &llm.Error{Provider: p.Name(), Kind: llm.ErrTimeout, Message: "no answer in " + checkLimit.String(), Err: err}
 	}
 	return err
+}
+
+// CheckBrowser starts the configured browser and closes it.
+func CheckBrowser(ctx context.Context, c config.Config) error {
+	b := browser.New(c.Tools.ChromePath, security.PublicDialer(10*time.Second).DialContext, nil, slog.New(slog.DiscardHandler))
+	defer b.Close()
+	return b.Check(ctx)
 }
