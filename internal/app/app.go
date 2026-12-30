@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	_ "time/tzdata" // Windows has no time zones by these names
 
 	"github.com/google/uuid"
 
