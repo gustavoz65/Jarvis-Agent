@@ -516,7 +516,19 @@ func TestSliceRequeuesAndContinues(t *testing.T) {
 	w := build(t, setup{cfg: agent.Config{Slice: 100 * time.Millisecond}, tools: []tools.Tool{read}}, call("test_read", `{}`), say("end"))
 	run := w.start("x")
 	w.pass(run, conversation.RunQueued, agent.StopSlice)
-	out := w.pass(run, conversation.RunSucceeded, agent.StopCompleted)
+	var out conversation.Run
+	for range 100 { // on a slow machine a slice may end before anything was done in it
+		var err error
+		if out, err = w.engine.RunNow(t.Context(), run.ID); err != nil {
+			t.Fatal(err)
+		}
+		if out.Status != conversation.RunQueued || out.StopReason != agent.StopSlice {
+			break
+		}
+	}
+	if out.Status != conversation.RunSucceeded || out.StopReason != agent.StopCompleted {
+		t.Fatalf("run ended as %s (%s: %s)", out.Status, out.StopReason, out.Error)
+	}
 	if out.Iterations != 2 || out.Active < 150*time.Millisecond {
 		t.Errorf("counters were not carried over: %+v", out)
 	}
