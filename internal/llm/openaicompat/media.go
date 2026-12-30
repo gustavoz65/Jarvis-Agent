@@ -7,9 +7,11 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"slices"
 
 	"github.com/gustavoz65/jarvis-agent/internal/llm"
 )
@@ -88,8 +90,8 @@ type Form struct {
 func (f Form) encode() (io.Reader, string, error) {
 	var b bytes.Buffer
 	w := multipart.NewWriter(&b)
-	for name, v := range f.Fields {
-		if err := w.WriteField(name, v); err != nil {
+	for _, name := range slices.Sorted(maps.Keys(f.Fields)) {
+		if err := w.WriteField(name, f.Fields[name]); err != nil {
 			return nil, "", err
 		}
 	}

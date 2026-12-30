@@ -23,20 +23,20 @@ func TestPicturesTravelInsideTheMessage(t *testing.T) {
 func TestMakingPicturesAndSpeech(t *testing.T) {
 	var sent map[string]any
 	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
-		sent = map[string]any{}
-		_ = json.NewDecoder(r.Body).Decode(&sent)
-		if r.Header.Get("Authorization") != "Bearer k" {
-			t.Errorf("%s without the key", r.URL)
-		}
 		if r.URL.Path == "/audio/transcriptions" {
 			file, h, err := r.FormFile("file")
-			if err != nil || h.Filename != "speech.wav" || r.FormValue("model") == "" || r.FormValue("language") != "pt" {
+			if err != nil || r.Header.Get("Authorization") != "Bearer k" || h.Filename != "speech.wav" || r.FormValue("model") == "" || r.FormValue("language") != "pt" {
 				t.Errorf("%v %v", r.Form, err)
 				return
 			}
 			raw, _ := io.ReadAll(file)
 			_ = json.NewEncoder(w).Encode(map[string]string{"text": string(raw)})
 			return
+		}
+		sent = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&sent)
+		if r.Header.Get("Authorization") != "Bearer k" {
+			t.Errorf("%s without the key", r.URL)
 		}
 		prompt, _ := sent["prompt"].(string)
 		switch {
