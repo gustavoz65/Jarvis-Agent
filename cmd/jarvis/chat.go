@@ -345,6 +345,7 @@ func chat(ctx context.Context, env environment, args []string) error {
 			c.goodbye()
 			return nil
 		case line == "/help" || line == "/ajuda":
+			c.space()
 			c.table(chatCommands())
 		case slices.Contains([]string{"/new", "/novo", "/nova"}, line):
 			c.session = ""
@@ -491,9 +492,9 @@ func (c *chatter) listTools(ctx context.Context) error {
 		return err
 	}
 	for _, t := range found.Data {
-		first, _, _ := strings.Cut(t.Description, ". ")
-		rows = append(rows, [2]string{t.ID, strings.TrimSuffix(first, ".")})
+		rows = append(rows, [2]string{toolName(t.ID), toolAbout(t.ID, t.Description)})
 	}
+	c.space()
 	c.table(rows)
 	return nil
 }

@@ -188,7 +188,7 @@ func (s *screen) reduce(text string) string {
 
 func (s *screen) problem(err error) {
 	if !s.rich {
-		s.printf("error: %v\n", err)
+		s.printf(tr("error: %v\n", "erro: %v\n"), err)
 		return
 	}
 	s.printf("  %s %s\n", failed.Render("✗"), printable(err.Error()))
@@ -201,22 +201,11 @@ func (s *screen) request(tool, reason string, arguments json.RawMessage) {
 		if json.Indent(&pretty, arguments, "  ", "  ") != nil {
 			pretty.Write(arguments)
 		}
-		s.printf("\n%s wants to run (%s):\n  %s\n", tool, reason, printable(pretty.String()))
+		s.printf(tr("\n%s wants to run (%s):\n  %s\n", "\n%s quer rodar (%s):\n  %s\n"), tool, printable(translate(reason)), printable(pretty.String()))
 		return
 	}
 	title := warn.Render(toolName(tool)) + muted.Render("  "+printable(tool)+" · "+printable(translate(reason)))
 	s.printf("\n%s\n", s.box(amber, title+"\n\n"+strings.Join(describe(arguments), "\n")))
-}
-
-// changesOnly is the reason to ask when nothing else about the action calls for attention.
-const changesOnly = "this action changes something"
-
-// translate knows the general reason. The others name something specific and stay as they came.
-func translate(reason string) string {
-	if reason == changesOnly {
-		return tr(reason, "esta ação muda alguma coisa")
-	}
-	return reason
 }
 
 // changed are the arguments of a change to a file.
@@ -272,6 +261,13 @@ func (s *screen) options(all []string) {
 
 // heading separates the parts of a longer text.
 func (s *screen) heading(text string) { s.printf("\n%s\n", accent.Render(text)) }
+
+// space parts what a command shows from the command, which has a bar of its own.
+func (s *screen) space() {
+	if s.rich {
+		s.printf("\n")
+	}
+}
 
 // table aligns rows of two columns.
 func (s *screen) table(rows [][2]string) {

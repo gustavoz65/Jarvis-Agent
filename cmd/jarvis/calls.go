@@ -13,39 +13,6 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
 )
 
-// toolNames say what a tool does to who is watching. The others appear with their ID.
-var toolNames = map[string][2]string{
-	"agent.delegate": {"Delegate", "Delegar"}, "browser.click": {"Click", "Clicar"}, "browser.extract": {"Read the page", "Ler a página"},
-	"browser.login": {"Sign in", "Entrar com login"}, "browser.look": {"Look at the page", "Olhar a página"}, "browser.navigate": {"Open a page", "Abrir página"},
-	"browser.script": {"Script on the page", "Script na página"}, "browser.type": {"Type", "Digitar"}, "code.run": {"Run code", "Rodar código"},
-	"connection.call": {"Use a service", "Usar serviço"}, "connection.tools": {"Look at the services", "Ver serviços"}, "device.list": {"Look at the devices", "Ver aparelhos"},
-	"fs.list": {"List files", "Listar arquivos"}, "fs.patch": {"Change a file", "Alterar arquivo"}, "fs.read": {"Read a file", "Ler arquivo"},
-	"fs.search": {"Search the files", "Procurar nos arquivos"}, "fs.write": {"Write a file", "Escrever arquivo"}, "image.generate": {"Create an image", "Criar imagem"},
-	"memory.manage": {"Update the memory", "Atualizar memória"}, "memory.search": {"Remember", "Lembrar"}, "process.manage": {"Processes", "Processos"},
-	"schedule.manage": {"Schedule", "Agendar"}, "screen.act": {"Use the screen", "Usar a tela"}, "screen.look": {"Look at the screen", "Olhar a tela"},
-	"screen.open": {"Open a program", "Abrir programa"}, "session.search": {"Search the conversations", "Procurar nas conversas"},
-	"skill.list": {"Look at the skills", "Ver skills"}, "skill.propose": {"Propose a skill", "Propor skill"}, "skill.view": {"Open a skill", "Abrir skill"},
-	"speech.synthesize": {"Record speech", "Gravar fala"}, "terminal.run": {"Terminal", "Terminal"}, "todo.update": {"Plan", "Plano"}, "user.ask": {"Question", "Pergunta"},
-	"vision.analyze": {"Look at an image", "Ver imagem"}, "weather.now": {"Weather", "Clima"}, "web.fetch": {"Read a page", "Ler página"}, "web.search": {"Search the web", "Buscar na web"},
-}
-
-// toolName reads both the ID of a tool and the name the model calls it by, with an underscore.
-func toolName(tool string) string {
-	id := tool
-	if _, ok := toolNames[id]; !ok {
-		id = strings.Replace(tool, "_", ".", 1)
-	}
-	if n, ok := toolNames[id]; ok {
-		return tr(n[0], n[1])
-	}
-	if action, ok := strings.CutPrefix(id, "device."); ok {
-		if a, ok := map[string]string{"turn_on": "Ligar", "turn_off": "Desligar", "shutdown": "Desligar o computador", "restart": "Reiniciar", "query": "Consultar aparelho"}[action]; ok {
-			return tr(strings.ToUpper(action[:1])+strings.ReplaceAll(action[1:], "_", " "), a)
-		}
-	}
-	return printable(tool)
-}
-
 // argumentHint is the argument that says most about a call, on one line.
 func argumentHint(args string) string {
 	var fields map[string]any

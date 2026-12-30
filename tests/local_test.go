@@ -78,6 +78,36 @@ func (s *system) skills() {
 }
 
 // TestOneMachine installs and uses Jarvis with nothing but the command, as a person does.
+// portuguese reads the tools and an approval in the language of the user. What a tool says of itself is
+// written for the model, in English, so none of it may be left.
+func (s *system) portuguese() {
+	s.t.Helper()
+	before := s.env
+	defer func() { s.env = before }()
+	list := func(language string) (names, abouts []string) {
+		s.env = append(slices.Clone(before), "JARVIS_LANG="+language)
+		for line := range strings.Lines(s.cli("/tools\n/quit\n")) {
+			if name, about, ok := strings.Cut(strings.TrimSpace(line), "  "); ok {
+				names, abouts = append(names, name), append(abouts, strings.TrimSpace(about))
+			}
+		}
+		return names, abouts
+	}
+	_, english := list("en")
+	names, abouts := list("pt")
+	if len(names) < 30 || len(names) != len(english) || !slices.Contains(names, "Escrever arquivo") || !slices.Contains(names, "Criar cartão") {
+		s.t.Errorf("tools in Portuguese: %q", names)
+	}
+	for i, about := range abouts {
+		if strings.Contains(names[i], ".") || slices.Contains(english, about) {
+			s.t.Errorf("a tool that is not in Portuguese: %s, %s. Its words belong in cmd/jarvis/wording.go", names[i], about)
+		}
+	}
+	if out := s.cli("write a note\nn\n/quit\n"); !strings.Contains(out, "quer rodar (esta ação muda alguma coisa)") {
+		s.t.Errorf("an approval in Portuguese: %s", out)
+	}
+}
+
 func TestOneMachine(t *testing.T) {
 	m := testllm.New(t, func(r testllm.Request) testllm.Reply {
 		if last := r.Last(); last.Role == "tool" {
@@ -152,6 +182,7 @@ func TestOneMachine(t *testing.T) {
 	if out := s.cli("/tools\nwrite a note\ny\n/quit\n"); !strings.Contains(out, "some-model") || !strings.Contains(out, "fs.write") || !strings.Contains(out, "Saved") {
 		t.Errorf("conversation: %s", out)
 	}
+	s.portuguese()
 	if b, _ := os.ReadFile(filepath.Join(workspace, "note.txt")); string(b) != "hi" {
 		t.Errorf("note: %q", b)
 	}
@@ -202,7 +233,7 @@ func TestOneMachine(t *testing.T) {
 		t.Errorf("the lamp is on: %v\n%s", lit.Load(), out)
 	}
 	if out := s.cli("turn on the lamp\nalways\nthe lamp again\n/quit\n") + s.cli("", "rules") + s.cli("", "rules", "remove", "device.turn_on:lamp") + s.cli("", "rules"); strings.Count(out, "Allow?") != 1 ||
-		!strings.Contains(out, "device.turn_on:lamp  runs without asking") || !strings.Contains(out, "No rule.") {
+		!strings.Contains(out, "device.turn_on:lamp  Turn on · runs without asking") || !strings.Contains(out, "No rule.") {
 		t.Errorf("allowed from now on: %s", out)
 	}
 	if out := s.cli("", "what are you for"); !strings.Contains(out, `"lamp": switch`) {

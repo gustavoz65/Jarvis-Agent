@@ -36,7 +36,8 @@ func rulesCommand(ctx context.Context, env environment, args []string) error {
 	}
 	verdicts := map[permissions.Verdict]string{permissions.Allow: tr("runs without asking", "roda sem perguntar"), permissions.Ask: tr("asks", "pergunta"), permissions.Deny: tr("never runs", "nunca roda")}
 	for _, rule := range found.Data {
-		s.printf("  %s  %s\n", accent.Render(printable(rule.ToolID)), muted.Render(verdicts[rule.Verdict]))
+		tool, _, _ := strings.Cut(rule.ToolID, ":") // what follows is what the rule is for, such as a device
+		s.printf("  %s  %s\n", accent.Render(printable(rule.ToolID)), muted.Render(toolName(tool)+" · "+verdicts[rule.Verdict]))
 	}
 	return nil
 }
