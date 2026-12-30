@@ -160,13 +160,17 @@ const (
 type Failure struct {
 	Kind    string
 	Message string
+	cause   error
 }
 
 func (f *Failure) Error() string { return f.Message }
 
-// Failf builds a Failure.
+func (f *Failure) Unwrap() error { return f.cause }
+
+// Failf builds a Failure. An error formatted with %w stays reachable.
 func Failf(kind, format string, args ...any) error {
-	return &Failure{kind, fmt.Sprintf(format, args...)}
+	err := fmt.Errorf(format, args...)
+	return &Failure{kind, err.Error(), errors.Unwrap(err)}
 }
 
 // Registry resolves tools. It is filled at startup and only read afterwards.

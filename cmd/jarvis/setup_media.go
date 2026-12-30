@@ -36,7 +36,7 @@ func (w *wizard) media(ctx context.Context) error {
 	}
 	if w.set["NVIDIA_API_KEY"] != "" && w.set["JARVIS_WORKSPACE"] != "" { // the pictures go to the folder
 		err := w.ability(ctx, tr("May it make pictures, with the FLUX model of NVIDIA?", "Ele pode criar imagens, com o modelo FLUX da NVIDIA?"), tr("making a picture", "criando uma imagem"),
-			map[string]string{"JARVIS_IMAGE_PROVIDER": "nvidia", "JARVIS_IMAGE_MODEL": "black-forest-labs/flux.1-schnell"}, app.CheckPainter)
+			map[string]string{"JARVIS_IMAGE_PROVIDER": "nvidia", "JARVIS_IMAGE_MODEL": "black-forest-labs/flux.2-klein-4b"}, app.CheckPainter)
 		if err != nil {
 			return err
 		}
@@ -325,7 +325,7 @@ func (w *wizard) ability(ctx context.Context, question, doing string, values map
 		w.say("%s", tr("It works.", "Funciona."))
 		return nil
 	}
-	w.failed(err)
+	w.failed(explained(err))
 	keep, err := w.yes(ctx, tr("Leave it on anyway?", "Deixar ligado mesmo assim?"), false)
 	if !keep {
 		for name := range values {
@@ -347,17 +347,25 @@ func (w *wizard) try(ctx context.Context, doing string, check func(context.Conte
 	return check(ctx, cfg)
 }
 
+// seers are models that see pictures. NVIDIA does not give every account the same ones, and turns them off
+// with time.
+var seers = map[string][]string{
+	"nvidia": {"nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "google/gemma-3-12b-it"},
+	"ollama": {"qwen3-vl:4b"},
+}
+
 func (w *wizard) vision(ctx context.Context) error {
 	provider := w.set["JARVIS_LLM_PROVIDER"]
-	model := map[string]string{"nvidia": "google/gemma-3-12b-it", "ollama": "qwen3-vl:4b"}[provider]
+	stored := ""
 	if p, m, _ := strings.Cut(w.set["JARVIS_VISION_MODELS"], ":"); p == provider {
-		model = m
+		stored = m
 	}
+	var failed []string
 	if provider != "ollama" {
 		w.say("%s", tr("The pictures go to the service of the model as they are, so it asks you each time.", "As imagens vão para o serviço do modelo como estão, então ele pede a sua permissão a cada vez."))
 	}
 	for {
-		name, err := w.text(ctx, tr("Model that sees pictures, `none` for none:", "Modelo que vê imagens, `none` para nenhum:"), model)
+		name, err := w.text(ctx, tr("Model that sees pictures, `none` for none:", "Modelo que vê imagens, `none` para nenhum:"), or(suggested(stored, seers[provider], failed), "none"))
 		if err != nil {
 			return err
 		}
@@ -379,7 +387,8 @@ func (w *wizard) vision(ctx context.Context) error {
 			w.say(tr("It looked at a red picture and said: %s", "Ele olhou uma imagem vermelha e disse: %s"), printable(answer))
 			return nil
 		}
-		w.failed(err)
+		w.failed(explained(err))
+		failed = append(failed, name)
 		again, askErr := w.yes(ctx, tr("Try another model?", "Tentar outro modelo?"), true)
 		if askErr != nil || !again {
 			return askErr

@@ -35,7 +35,7 @@ func (v *Vision) Look(ctx context.Context, picture []byte, question string) (str
 		if ctx.Err() != nil {
 			return "", context.Cause(ctx)
 		}
-		return "", tools.Failf(tools.KindUnavailable, "the model that looks at pictures did not answer: %v", err)
+		return "", tools.Failf(tools.KindUnavailable, "the model that looks at pictures did not answer: %w", err)
 	}
 	answer := strings.TrimSpace(resp.Message.Content)
 	if answer == "" {
