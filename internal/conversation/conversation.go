@@ -25,6 +25,7 @@ type Forgotten struct {
 	Memories      int64 `json:"memories"`
 	Conversations int64 `json:"conversations"`
 	InProgress    int64 `json:"in_progress"`
+	InBackups     bool  `json:"in_backups"` // a backup that still has it could not be erased
 }
 
 // Session is one conversation of a user with the agent.

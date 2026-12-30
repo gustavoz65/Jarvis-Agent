@@ -19,6 +19,9 @@ func (a *App) Work(ctx context.Context) {
 	wg.Go(func() { a.every(ctx, 10*time.Second, "settle device commands", a.Devices.Sweep) })
 	wg.Go(func() { a.every(ctx, 10*time.Second, "embed memories", a.embedMemories) })
 	wg.Go(func() { a.every(ctx, time.Hour, "prune", a.prune) })
+	if a.Backups != nil {
+		wg.Go(func() { a.every(ctx, time.Hour, "backup", a.Backups.Daily) })
+	}
 }
 
 // inBackground runs a job that belongs to this host, whichever binary this is, until Close.

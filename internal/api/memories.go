@@ -93,9 +93,16 @@ func (s *Service) deleteMemory(ctx context.Context, c identity.Caller, r ByID) (
 	return Empty{}, err
 }
 
-// forget erases the past: memories and conversations.
+// forget erases the past: memories and conversations, also those in the backups.
 func (s *Service) forget(ctx context.Context, c identity.Caller, _ Empty) (conversation.Forgotten, error) {
-	return s.Conversations.Forget(ctx, c.User.ID)
+	f, err := s.Conversations.Forget(ctx, c.User.ID)
+	if err == nil && s.RenewBackups != nil {
+		if err := s.RenewBackups(context.WithoutCancel(ctx)); err != nil {
+			s.Log.WarnContext(ctx, "the backups still have what was forgotten", "err", err)
+			f.InBackups = true
+		}
+	}
+	return f, err
 }
 
 func (s *Service) confirmMemory(ctx context.Context, c identity.Caller, r ByID) (memory.Memory, error) {

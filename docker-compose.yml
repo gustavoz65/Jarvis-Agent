@@ -10,7 +10,8 @@ x-app: &app
     DATABASE_URL: postgres://jarvis:${POSTGRES_PASSWORD:-jarvis}@db:5432/jarvis?sslmode=disable
     # The API and the worker both execute runs, so they need the same tools and files.
     JARVIS_WORKSPACE: /workspace
-  volumes: ["${JARVIS_HOST_WORKSPACE:-workspace}:/workspace"]
+    JARVIS_BACKUP_DIR: /backups # a copy a day of the database, made by the worker
+  volumes: ["${JARVIS_HOST_WORKSPACE:-workspace}:/workspace", "${JARVIS_HOST_BACKUPS:-backups}:/backups"]
   init: true # collects the processes that commands leave behind
   read_only: true
   tmpfs: [/tmp]
@@ -51,4 +52,5 @@ services:
 
 volumes:
   workspace:
+  backups:
   db:

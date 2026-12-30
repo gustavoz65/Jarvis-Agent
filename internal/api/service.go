@@ -47,6 +47,7 @@ type Deps struct {
 	Sessions      *agent.SessionFactory
 	Runner        *agent.Runner
 	Broker        *agent.Broker
+	RenewBackups  func(context.Context) error // leaves only a backup of what there is now; nil without backups
 	Limits        Limits
 	Log           *slog.Logger
 	Metrics       *observability.Metrics

@@ -40,6 +40,7 @@ type Config struct {
 	Agent    Agent
 	Tools    Tools
 	Worker   Worker
+	Backup   Backup
 }
 
 // HTTP configures the API server.
@@ -145,6 +146,15 @@ type Search struct {
 	Key      Secret
 }
 
+// NoBackup in the place of a folder turns the backup off, also where it is on by default.
+const NoBackup = "off"
+
+// Backup says where the daily copy of the data goes. Without a folder there is none.
+type Backup struct {
+	Dir  string
+	Days int
+}
+
 // Worker configures background processing.
 type Worker struct {
 	Embedded    bool
@@ -233,6 +243,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			StateDir:       r.str("JARVIS_STATE_DIR", filepath.Join(os.TempDir(), fmt.Sprintf("jarvis-%d", os.Getuid()))),
 			BoardWorkers:   r.intRange("JARVIS_BOARD_WORKERS", 2, 0, 32),
 		},
+		Backup: Backup{Dir: r.str("JARVIS_BACKUP_DIR", ""), Days: r.intRange("JARVIS_BACKUP_DAYS", 7, 1, 3650)},
 		Worker: Worker{
 			Embedded:    r.boolean("JARVIS_EMBEDDED_WORKER", false),
 			Concurrency: r.intRange("JARVIS_WORKER_CONCURRENCY", 4, 1, 256),
@@ -240,6 +251,9 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			Lease:       r.duration("JARVIS_WORKER_LEASE", time.Minute, time.Second),
 			Retention:   r.duration("JARVIS_WORKER_RETENTION", 30*24*time.Hour, time.Hour),
 		},
+	}
+	if c.Backup.Dir == NoBackup {
+		c.Backup.Dir = ""
 	}
 	if c.Database.URL == "" {
 		r.fail("DATABASE_URL", errors.New("is required"))
