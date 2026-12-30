@@ -2,7 +2,9 @@ package postgres_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -55,6 +57,30 @@ func TestMigrateIsConcurrentSafeAndDetectsEdits(t *testing.T) {
 	var exists bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('half') IS NOT NULL`).Scan(&exists); err != nil || exists {
 		t.Errorf("a failed migration left objects behind (err %v)", err)
+	}
+}
+
+// The same file has other line endings in a program compiled on Windows. Either program goes on with the
+// database of the other, also with one that stored the checksum of what Windows had.
+func TestMigrateIgnoresLineEndings(t *testing.T) {
+	t.Parallel()
+	pool := testdb.New(t).Pool()
+	ctx := t.Context()
+	const text = "CREATE TABLE lines (\n\tid int\n);\n"
+	unix, windows := fstest.MapFS{"9001_x.sql": {Data: []byte(text)}}, fstest.MapFS{"9001_x.sql": {Data: []byte(strings.ReplaceAll(text, "\n", "\r\n"))}}
+	stored := fmt.Sprintf("%x", sha256.Sum256(windows["9001_x.sql"].Data))
+	for range 2 {
+		for _, files := range []fstest.MapFS{windows, unix} {
+			if _, err := postgres.Migrate(ctx, pool, files); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := pool.Exec(ctx, `UPDATE schema_migrations SET checksum = $1 WHERE name = '9001_x.sql'`, stored); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := postgres.Migrate(ctx, pool, fstest.MapFS{"9001_x.sql": {Data: []byte(text + "\n")}}); err == nil {
+		t.Error("an edited migration was accepted")
 	}
 }
 

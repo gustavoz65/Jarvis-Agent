@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -45,9 +46,16 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, files fs.FS) ([]string, er
 	return applied, nil
 }
 
-func applyMigration(ctx context.Context, pool *pgxpool.Pool, name, body string) (ran bool, err error) {
+func checksumOf(body string) string {
 	sum := sha256.Sum256([]byte(body))
-	checksum := hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:])
+}
+
+func applyMigration(ctx context.Context, pool *pgxpool.Pool, name, body string) (ran bool, err error) {
+	// Git for Windows ends the lines with CR LF, so a program compiled there carries other bytes of the
+	// same file, and older ones stored the checksum of those.
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	checksum, onWindows := checksumOf(body), checksumOf(strings.ReplaceAll(body, "\n", "\r\n"))
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		// A transaction-level lock also works behind a transaction-mode pooler such as Neon's.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(migrationLock)); err != nil {
@@ -55,7 +63,7 @@ func applyMigration(ctx context.Context, pool *pgxpool.Pool, name, body string) 
 		}
 		var have string
 		switch err := tx.QueryRow(ctx, `SELECT checksum FROM schema_migrations WHERE name = $1`, name).Scan(&have); {
-		case err == nil && have == checksum:
+		case err == nil && (have == checksum || have == onWindows):
 			return nil
 		case err == nil:
 			return errors.New("file was edited after being applied")
