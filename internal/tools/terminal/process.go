@@ -223,7 +223,7 @@ func (*Manage) Definition() tools.Definition {
 func (*Manage) Assess(_ context.Context, c tools.Call) tools.Assessment {
 	var a manageArgs
 	if err := c.Bind(&a); err != nil || a.Action == "write" {
-		return tools.Assessment{Verdict: permissions.Ask, Reason: "types into a running process"}
+		return tools.Assessment{Verdict: permissions.Ask, Reason: "types into a running process", Destroys: true}
 	}
 	return tools.Assessment{ReadOnly: true}
 }

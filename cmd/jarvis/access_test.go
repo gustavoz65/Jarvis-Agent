@@ -25,7 +25,8 @@ func fakeAgent(t *testing.T) (*httptest.Server, map[string]string) {
 			_, _ = io.WriteString(w, `{"data":[`+
 				`{"id":"00000000-0000-0000-0000-000000000001","kind":"action","run_id":"00000000-0000-0000-0000-0000000000aa","tool":"screen.act","arguments":{"action":"click"},"reason":"clica","status":"pending"},`+
 				`{"id":"00000000-0000-0000-0000-000000000002","kind":"action","run_id":"00000000-0000-0000-0000-0000000000aa","tool":"fs.delete","arguments":{"path":"a"},"reason":"apaga","status":"pending"},`+
-				`{"id":"00000000-0000-0000-0000-000000000003","kind":"action","run_id":"00000000-0000-0000-0000-0000000000aa","tool":"new.tool","arguments":{},"reason":"novo","status":"pending"}]}`)
+				`{"id":"00000000-0000-0000-0000-000000000003","kind":"action","run_id":"00000000-0000-0000-0000-0000000000aa","tool":"new.tool","arguments":{},"reason":"novo","status":"pending"},`+
+				`{"id":"00000000-0000-0000-0000-000000000004","kind":"action","run_id":"00000000-0000-0000-0000-0000000000aa","tool":"screen.act","arguments":{},"reason":"deletes a directory tree","destroys":true,"status":"pending"}]}`)
 		case strings.HasPrefix(r.URL.Path, "/v1/approvals/"):
 			var body map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -53,20 +54,20 @@ func approver(srv *httptest.Server, input string, full bool) (*chatter, *bytes.B
 // With full access, what is not destructive runs without asking; destructive and unknown tools ask.
 func TestFullAccessApprovesWhatIsNotDestructive(t *testing.T) {
 	srv, decided := fakeAgent(t)
-	c, out := approver(srv, "n\nn\n", true)
+	c, out := approver(srv, "n\nn\nn\n", true)
 	if err := c.approve(t.Context(), "00000000-0000-0000-0000-0000000000aa"); err != nil {
 		t.Fatal(err)
 	}
 	if decided["00000000-0000-0000-0000-000000000001"] != "approve" {
 		t.Errorf("screen.act = %q, want approve without asking", decided["00000000-0000-0000-0000-000000000001"])
 	}
-	for _, id := range []string{"00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003"} {
+	for _, id := range []string{"00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000004"} {
 		if decided[id] != "deny" {
 			t.Errorf("%s = %q, want the user's answer (deny)", id, decided[id])
 		}
 	}
-	if got := strings.Count(out.String(), "Allow?"); got != 2 {
-		t.Errorf("asked %d times, want 2:\n%s", got, out.String())
+	if got := strings.Count(out.String(), "Allow?"); got != 3 {
+		t.Errorf("asked %d times, want 3:\n%s", got, out.String())
 	}
 	if !strings.Contains(out.String(), "approved by full access") {
 		t.Errorf("the automatic approval is not shown:\n%s", out.String())
@@ -76,11 +77,11 @@ func TestFullAccessApprovesWhatIsNotDestructive(t *testing.T) {
 // Without full access everything is asked, as before.
 func TestWithoutFullAccessEverythingAsks(t *testing.T) {
 	srv, decided := fakeAgent(t)
-	c, out := approver(srv, "y\nn\nn\n", false)
+	c, out := approver(srv, "y\nn\nn\nn\n", false)
 	if err := c.approve(t.Context(), "00000000-0000-0000-0000-0000000000aa"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(out.String(), "Allow?"); got != 3 || decided["00000000-0000-0000-0000-000000000001"] != "approve" {
+	if got := strings.Count(out.String(), "Allow?"); got != 4 || decided["00000000-0000-0000-0000-000000000001"] != "approve" {
 		t.Errorf("asked %d times, decisions %v", got, decided)
 	}
 }

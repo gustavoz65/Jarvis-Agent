@@ -164,7 +164,7 @@ func (t *call) Assess(ctx context.Context, c tools.Call) tools.Assessment {
 	case err != nil:
 		return tools.Assessment{}
 	case tool.Erases:
-		return tools.Assessment{Verdict: permissions.Ask, Reason: "the service says that this may erase or replace something"}
+		return tools.Assessment{Verdict: permissions.Ask, Reason: "the service says that this may erase or replace something", Destroys: true}
 	}
 	return tools.Assessment{ReadOnly: tool.Reads && one.TrustReads}
 }

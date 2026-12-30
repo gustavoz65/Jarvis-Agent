@@ -183,67 +183,69 @@ func (f *follower) read(body io.Reader) error {
 		if e.ID != "" {
 			f.last = e.ID
 		}
-		var d runEvent
-		if json.Unmarshal(e.Data, &d) != nil {
-			// One event the terminal cannot read is no reason to drop the stream: the run goes on
-			// on the server, and reconnecting would only meet the same event again.
-			return nil
-		}
-		switch e.Type {
-		case agent.TextDelta:
-			f.write(d.Text)
-			f.shown += d.Text
-		case agent.ReasoningDelta:
-			f.think()
-		case "message": // whole: fragments are missing after a reconnection, or when the run is in another process
-			if rest, ok := strings.CutPrefix(d.Content, f.shown); ok && rest != "" {
-				f.write(rest)
-				f.shown = d.Content
-			} else if !ok && strings.TrimSpace(d.Content) != strings.TrimSpace(f.shown) {
-				f.endMessage()
-				f.printf("%s\n", tr("[the whole answer]", "[a resposta inteira]"))
-				f.write(d.Content)
-				f.shown = d.Content
-			}
-			f.endMessage()
-			if f.say != nil {
-				f.say(d.Content)
-			}
-		case agent.ModelFallback:
-			if d.Text != f.model { // it is told again for each step
-				f.model = d.Text
-				f.rest()
-				f.printf("%s\n", muted.Render(fmt.Sprintf(tr("  The main model did not answer; now it is %s", "  O modelo principal não respondeu; agora é o %s"), printable(d.Text))))
-				f.think()
-			}
-		case agent.StreamReset:
-			if f.shown != "" {
-				f.endMessage()
-				f.printf("%s\n", tr("[answer restarted]", "[resposta reiniciada]"))
-			}
-		case "tool_started":
-			f.calls[d.Call] = startedTool{string(d.Arguments), time.Now()}
-			if !f.rich {
-				f.printf("\n· %s\n", d.Tool)
-			}
-			if f.talk != nil {
-				f.talk.locked(func() {
-					f.talk.doing = append(f.talk.doing, doing{d.Call, toolName(d.Tool), argumentHint(string(d.Arguments)), time.Now()})
-				})
-			}
-			f.busy(toolName(d.Tool))
-		case "tool_finished":
-			f.used++
-			f.finished(d.Call)
-			f.toolDone(d.Tool, f.calls[d.Call], d)
-			f.think()
-		case "run_status":
-			if f.state = d; d.Status == conversation.RunRunning {
-				f.think()
-			}
+		// One event the terminal cannot read is no reason to drop the stream: the run goes on
+		// on the server, and reconnecting would only meet the same event again.
+		if d := (runEvent{}); json.Unmarshal(e.Data, &d) == nil {
+			f.event(e.Type, d)
 		}
 		return nil
 	})
+}
+
+func (f *follower) event(kind string, d runEvent) {
+	switch kind {
+	case agent.TextDelta:
+		f.write(d.Text)
+		f.shown += d.Text
+	case agent.ReasoningDelta:
+		f.think()
+	case "message": // whole: fragments are missing after a reconnection, or when the run is in another process
+		if rest, ok := strings.CutPrefix(d.Content, f.shown); ok && rest != "" {
+			f.write(rest)
+			f.shown = d.Content
+		} else if !ok && strings.TrimSpace(d.Content) != strings.TrimSpace(f.shown) {
+			f.endMessage()
+			f.printf("%s\n", tr("[the whole answer]", "[a resposta inteira]"))
+			f.write(d.Content)
+			f.shown = d.Content
+		}
+		f.endMessage()
+		if f.say != nil {
+			f.say(d.Content)
+		}
+	case agent.ModelFallback:
+		if d.Text != f.model { // it is told again for each step
+			f.model = d.Text
+			f.rest()
+			f.printf("%s\n", muted.Render(fmt.Sprintf(tr("  The main model did not answer; now it is %s", "  O modelo principal não respondeu; agora é o %s"), printable(d.Text))))
+			f.think()
+		}
+	case agent.StreamReset:
+		if f.shown != "" {
+			f.endMessage()
+			f.printf("%s\n", tr("[answer restarted]", "[resposta reiniciada]"))
+		}
+	case "tool_started":
+		f.calls[d.Call] = startedTool{string(d.Arguments), time.Now()}
+		if !f.rich {
+			f.printf("\n· %s\n", d.Tool)
+		}
+		if f.talk != nil {
+			f.talk.locked(func() {
+				f.talk.doing = append(f.talk.doing, doing{d.Call, toolName(d.Tool), argumentHint(string(d.Arguments)), time.Now()})
+			})
+		}
+		f.busy(toolName(d.Tool))
+	case "tool_finished":
+		f.used++
+		f.finished(d.Call)
+		f.toolDone(d.Tool, f.calls[d.Call], d)
+		f.think()
+	case "run_status":
+		if f.state = d; d.Status == conversation.RunRunning {
+			f.think()
+		}
+	}
 }
 
 // finished takes a tool, or all of them, out of what is going on.
@@ -690,7 +692,7 @@ func (c *chatter) approve(ctx context.Context, run string) error {
 			}
 			continue
 		}
-		if c.autoApproves(ctx, a.ToolID) {
+		if c.autoApproves(ctx, a) {
 			c.printf("  %s %s\n", soft.Render("✓"), muted.Render(tr("approved by full access: ", "aprovado pelo acesso total: ")+printable(toolName(a.ToolID))))
 			if err := c.api.call(ctx, http.MethodPost, "/v1/approvals/"+a.ID.String(), map[string]string{"decision": "approve"}, nil); err != nil {
 				return err

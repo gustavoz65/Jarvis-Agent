@@ -73,7 +73,7 @@ func (*Run) Assess(_ context.Context, c tools.Call) tools.Assessment {
 		return tools.Assessment{Verdict: permissions.Deny, Reason: "invalid arguments"}
 	}
 	if a.Changes {
-		return tools.Assessment{Verdict: permissions.Ask, Reason: "the script may change things through the tools"}
+		return tools.Assessment{Verdict: permissions.Ask, Reason: "the script may change things through the tools", Destroys: true}
 	}
 	return tools.Assessment{}
 }

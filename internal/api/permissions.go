@@ -110,6 +110,8 @@ type ListApprovalsRequest struct {
 type PendingApproval struct {
 	permissions.Approval
 	Rule string `json:"rule,omitempty"` // the policy that would allow this same thing from now on
+	// Destroys tells that something may be lost, or that nobody can tell what the call does.
+	Destroys bool `json:"destroys,omitempty"`
 }
 
 func (s *Service) listApprovals(ctx context.Context, c identity.Caller, r ListApprovalsRequest) (List[PendingApproval], error) {
@@ -118,7 +120,9 @@ func (s *Service) listApprovals(ctx context.Context, c identity.Caller, r ListAp
 	for i, a := range all {
 		out[i].Approval = a
 		if a.Status == permissions.Pending {
-			out[i].Rule = s.Sessions.Registry.RuleFor(ctx, a.ToolID, tools.Call{Args: a.Arguments, Principal: permissions.Principal{UserID: c.User.ID}})
+			call := tools.Call{Args: a.Arguments, Principal: permissions.Principal{UserID: c.User.ID}}
+			out[i].Rule = s.Sessions.Registry.RuleFor(ctx, a.ToolID, call)
+			out[i].Destroys = s.Sessions.Registry.Destroys(ctx, a.ToolID, call)
 		}
 	}
 	return list(out, err)

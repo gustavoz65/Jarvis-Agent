@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 	"github.com/gustavoz65/jarvis-agent/internal/testllm"
 )
@@ -60,9 +61,9 @@ for name, args in {"fs_read": {"path": ".env"}, "fs_write": {"path": "out.txt", 
 	if strings.Contains(out, "total") {
 		t.Errorf("the script ran before the approval: %s", out)
 	}
-	var waiting struct{ Data []permissions.Approval }
+	var waiting struct{ Data []api.PendingApproval }
 	c.do("GET", "/v1/approvals?status=pending", nil, 200, &waiting)
-	if len(waiting.Data) != 1 || waiting.Data[0].ToolID != "code.run" {
+	if len(waiting.Data) != 1 || waiting.Data[0].ToolID != "code.run" || !waiting.Data[0].Destroys { // nobody can tell what a script does
 		t.Fatalf("approvals %+v", waiting.Data)
 	}
 	work(t, a)

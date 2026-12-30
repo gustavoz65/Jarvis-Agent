@@ -23,9 +23,9 @@ func judge(script string, lang syntax.LangVariant) tools.Assessment {
 	case j.denied != "":
 		return tools.Assessment{Verdict: permissions.Deny, Reason: j.denied}
 	case j.asked != "":
-		return tools.Assessment{Verdict: permissions.Ask, Reason: j.asked}
+		return tools.Assessment{Verdict: permissions.Ask, Reason: j.asked, Destroys: j.destroys}
 	default:
-		return tools.Assessment{ReadOnly: j.readOnly, Reason: "runs a command"}
+		return tools.Assessment{ReadOnly: j.readOnly, Reason: "runs a command", Destroys: j.destroys}
 	}
 }
 
@@ -33,6 +33,12 @@ type judgement struct {
 	lang          syntax.LangVariant
 	denied, asked string
 	readOnly      bool
+	destroys      bool // or may, as far as can be told
+}
+
+func (j *judgement) destroy(why string) {
+	j.destroys = true
+	j.ask(why)
 }
 
 func (j *judgement) deny(why string) {
@@ -49,12 +55,12 @@ func (j *judgement) ask(why string) {
 
 func (j *judgement) script(src string, depth int) {
 	if depth > 5 {
-		j.ask("scripts nested too deeply to be understood")
+		j.destroy("scripts nested too deeply to be understood")
 		return
 	}
 	file, err := syntax.NewParser(syntax.Variant(j.lang)).Parse(strings.NewReader(src), "")
 	if err != nil {
-		j.ask("the command could not be parsed")
+		j.destroy("the command could not be parsed")
 		return
 	}
 	functions := map[string]bool{}
@@ -98,7 +104,7 @@ func (j *judgement) call(c *syntax.CallExpr, functions map[string]bool, depth in
 		if !ok {
 			static = false
 			if i == 0 {
-				j.ask("the name of the command is only known when it runs")
+				j.destroy("the name of the command is only known when it runs")
 				return
 			}
 			s = dynamic
@@ -187,7 +193,7 @@ func (j *judgement) command(args []string, depth int) {
 		}
 		if len(inner) > 0 {
 			if inner[0] == dynamic {
-				j.ask("the name of the command is only known when it runs")
+				j.destroy("the name of the command is only known when it runs")
 				return
 			}
 			j.command(inner, depth)
@@ -229,7 +235,7 @@ func (j *judgement) shell(args []string, depth int) {
 				return
 			}
 			if args[i+1] == dynamic {
-				j.ask("runs a script that is only known when it runs")
+				j.destroy("runs a script that is only known when it runs")
 				return
 			}
 			j.script(args[i+1], depth+1)
@@ -251,7 +257,11 @@ func (j *judgement) dangerous(name string, args []string, depth int) {
 		name = "mkfs"
 	}
 	switch name {
-	case "rm":
+	case "rm", "unlink", "truncate":
+		j.destroys = true
+		if name != "rm" {
+			break
+		}
 		if hasFlag(args, 'r', "--recursive") || hasFlag(args, 'R', "") {
 			j.deleteTree(args)
 		}
@@ -266,7 +276,7 @@ func (j *judgement) dangerous(name string, args []string, depth int) {
 				j.deny("writes directly to a disk")
 			}
 		}
-		j.ask("copies raw data")
+		j.destroy("copies raw data")
 	case "shutdown", "reboot", "halt", "poweroff", "init", "telinit":
 		j.deny("turns off or restarts this machine; use the computer tools for that")
 	case "systemctl", "service", "launchctl":
@@ -284,12 +294,14 @@ func (j *judgement) dangerous(name string, args []string, depth int) {
 			j.ask("changes permissions recursively")
 		}
 	case "eval", "source", ".", "trap", "alias":
-		j.ask("runs or redefines commands that cannot be checked beforehand")
+		j.destroy("runs or redefines commands that cannot be checked beforehand")
 	case "find":
 		j.find(args, depth)
 	case "git":
-		if risky := gitRisk(args); risky != "" {
+		if risky := gitRisk(args); risky == gitPublishes || risky == gitConfigures {
 			j.ask(risky)
+		} else if risky != "" {
+			j.destroy(risky)
 		}
 	case "kill", "pkill", "killall":
 		if slices.Contains(args, "-1") && slices.Contains(args, "-9") {
@@ -307,12 +319,12 @@ func (j *judgement) dangerous(name string, args []string, depth int) {
 	case "docker", "podman", "kubectl", "terraform", "aws", "gcloud", "az", "gh", "vercel", "npm", "pip", "pip3", "apt", "apt-get", "brew", "dnf", "yum", "pacman":
 		j.ask("may change something outside the workspace")
 	case "cmd", "wscript", "cscript", "mshta", "rundll32", "wsl", "start", "explorer", "reg", "sc", "net", "netsh", "schtasks", "taskkill", "icacls", "takeown", "wmic", "vssadmin", "bcdedit", "winget", "choco", "scoop":
-		j.ask("controls Windows, or runs something that is not checked")
+		j.destroy("controls Windows, or runs something that is not checked")
 	case "python", "python3", "node", "perl", "ruby", "php", "osascript", "powershell", "pwsh":
 		if slices.ContainsFunc(args, func(a string) bool {
 			return a == "-c" || a == "-e" || a == "-r" || a == "--eval" || strings.EqualFold(a, "-Command")
 		}) {
-			j.ask("runs inline code that is not checked")
+			j.destroy("runs inline code that is not checked")
 		}
 	}
 	if slices.ContainsFunc(args, security.IsSecretPath) {
@@ -321,13 +333,13 @@ func (j *judgement) dangerous(name string, args []string, depth int) {
 }
 
 func (j *judgement) deleteTree(args []string) {
-	j.ask("deletes a directory tree")
+	j.destroy("deletes a directory tree")
 	for _, a := range args {
 		if a == dynamic {
-			j.ask("deletes a path that is only known when it runs")
+			j.destroy("deletes a path that is only known when it runs")
 		} else if systemPaths.MatchString(path.Clean(a)) || systemPaths.MatchString(a) || a == "." || a == ".." || a == "./" || a == "*" || strings.HasPrefix(path.Clean(a), "../") {
 			if a == "." || a == "./" || a == "*" {
-				j.ask("deletes the whole current directory")
+				j.destroy("deletes the whole current directory")
 				continue
 			}
 			j.deny("deletes a system directory or something outside the workspace")
@@ -339,7 +351,7 @@ func (j *judgement) find(args []string, depth int) {
 	for i, a := range args {
 		switch a {
 		case "-delete":
-			j.ask("deletes every file it finds")
+			j.destroy("deletes every file it finds")
 		case "-exec", "-execdir", "-ok", "-okdir":
 			j.readOnly = false
 			if i+1 < len(args) && args[i+1] != dynamic {
@@ -348,6 +360,9 @@ func (j *judgement) find(args []string, depth int) {
 		}
 	}
 }
+
+// What git does without losing anything.
+const gitPublishes, gitConfigures = "publishes commits", "changes the git configuration"
 
 func gitRisk(args []string) string {
 	sub := skipOptions(args, "Cc", false)
@@ -359,7 +374,7 @@ func gitRisk(args []string) string {
 		if hasFlag(rest, 'f', "--force") || hasFlag(rest, 0, "--force-with-lease") || hasFlag(rest, 0, "--mirror") || hasFlag(rest, 'd', "--delete") {
 			return "rewrites or deletes remote history"
 		}
-		return "publishes commits"
+		return gitPublishes
 	case "reset":
 		if hasFlag(rest, 0, "--hard") {
 			return "discards uncommitted work"
@@ -373,7 +388,7 @@ func gitRisk(args []string) string {
 			return "deletes work kept in git"
 		}
 	case "config":
-		return "changes the git configuration"
+		return gitConfigures
 	}
 	return ""
 }
@@ -425,7 +440,7 @@ func (j *judgement) redirect(r *syntax.Redirect) {
 	case ok && isDevice(target):
 		j.deny("writes directly to a device")
 	case ok && (strings.HasPrefix(target, "/etc/") || strings.HasPrefix(target, "/usr/") || strings.HasPrefix(target, "/boot/")):
-		j.ask("overwrites a system file")
+		j.destroy("overwrites a system file")
 	case ok && security.IsSecretPath(target):
 		j.ask("touches a file that usually holds credentials")
 	}
@@ -441,7 +456,7 @@ func (j *judgement) pipe(b *syntax.BinaryCmd) {
 		return slices.Contains(shells, n) || slices.Contains([]string{"python", "python3", "node", "perl", "ruby", "php", "sudo"}, n)
 	}
 	if slices.ContainsFunc(from, func(n string) bool { return n == "curl" || n == "wget" || n == "base64" }) && slices.ContainsFunc(to, interpreter) {
-		j.ask("runs code downloaded or decoded on the fly")
+		j.destroy("runs code downloaded or decoded on the fly")
 	}
 }
 

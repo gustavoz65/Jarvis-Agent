@@ -117,6 +117,7 @@ type Assessor interface {
 type Assessment struct {
 	Verdict  permissions.Verdict // Ask or Deny to harden the policy; "" for no opinion
 	ReadOnly bool                // these arguments change nothing
+	Destroys bool                // something may be lost, or nobody can tell beforehand what the call does
 	Reason   string
 }
 
@@ -308,6 +309,12 @@ func (r *Registry) RuleFor(ctx context.Context, id string, c Call) string {
 		return ""
 	}
 	return narrowRule(id, what)
+}
+
+// Destroys reports whether something may be lost with a call. What is not known counts as such.
+func (r *Registry) Destroys(ctx context.Context, id string, c Call) bool {
+	e, ok := r.byID[id]
+	return !ok || e.def.Effect == permissions.Destructive || assess(ctx, e, c).Destroys
 }
 
 // ParseRule returns the tool of a rule, which is for all of the tool or for a part of it.

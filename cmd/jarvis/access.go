@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 
+	"github.com/gustavoz65/jarvis-agent/internal/api"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
 )
 
@@ -12,10 +13,11 @@ import (
 // destructive ones still ask every time, and the agent's questions are still the user's to answer.
 const fullAccessSetting = "JARVIS_FULL_ACCESS"
 
-// autoApproves says whether full access answers an approval for this tool. A tool whose effect
-// cannot be learned is taken as destructive, so it asks.
-func (c *chatter) autoApproves(ctx context.Context, tool string) bool {
-	if !c.fullAccess {
+// autoApproves says whether full access answers an approval. A tool whose effect cannot be learned is
+// taken as destructive, so it asks. So does a call that may destroy something, such as a command that
+// deletes a folder, whatever the tool does in general.
+func (c *chatter) autoApproves(ctx context.Context, a api.PendingApproval) bool {
+	if !c.fullAccess || a.Destroys {
 		return false
 	}
 	if c.effects == nil {
@@ -33,7 +35,7 @@ func (c *chatter) autoApproves(ctx context.Context, tool string) bool {
 			c.effects[t.ID] = t.Effect
 		}
 	}
-	effect, ok := c.effects[tool]
+	effect, ok := c.effects[a.ToolID]
 	return ok && effect != permissions.Destructive
 }
 
