@@ -9,19 +9,23 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
 // models is a service where some models are not there any more.
 func models(t *testing.T, gone ...string) (address string, asked func() []string) {
 	t.Helper()
+	var mu sync.Mutex // the panel asks two models at once
 	var names []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var sent struct{ Model string }
 		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
 			t.Error(err)
 		}
+		mu.Lock()
 		names = append(names, sent.Model)
+		mu.Unlock()
 		if slices.Contains(gone, sent.Model) {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = io.WriteString(w, `{"detail":"Not found for account"}`)
@@ -31,7 +35,12 @@ func models(t *testing.T, gone ...string) (address string, asked func() []string
 		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"red\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(srv.Close)
-	return srv.URL, func() []string { defer func() { names = nil }(); return names }
+	return srv.URL, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		defer func() { names = nil }()
+		return names
+	}
 }
 
 // answering is a setup with something stored, that gets the answers.
