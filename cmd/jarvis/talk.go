@@ -38,6 +38,11 @@ type talk struct {
 	doing    []doing
 	splash   func(width, height int) []string // the greeting, until it moves to the history
 	status   string
+
+	hears    bool          // Tab opens the microphone
+	spoken   bool          // by voice now: what is typed interrupts
+	enough   chan struct{} // while the microphone is open; Enter closes it
+	finished bool          // it did
 }
 
 // doing is a tool that is running.
@@ -199,6 +204,16 @@ func (t *talk) key(k tui.Key) {
 		t.picked = (t.picked + 1) % len(menu)
 	case k.Name == tui.Tab && len(menu) > 0:
 		t.edit.Set(menu[t.picked][0])
+	case k.Name == tui.Tab && t.edit.Text() == "":
+		if word := tr(listenWords[0], listenWords[1]); t.hears && !t.spoken && !slices.Contains(t.queue, word) {
+			t.queue = append(t.queue, word)
+			t.signal()
+		}
+	case k.Name == tui.Enter && t.edit.Text() == "" && t.enough != nil:
+		if !t.finished {
+			close(t.enough)
+			t.finished = true
+		}
 	case k.Name == tui.Up && len(t.queue) > 0 && t.edit.Text() == "": // what was not sent yet can still change
 		last := len(t.queue) - 1
 		t.edit.Set(t.queue[last])
@@ -217,6 +232,9 @@ func (t *talk) key(k tui.Key) {
 	default:
 		if t.edit.Press(k) {
 			t.picked, t.unfolded = 0, true
+		}
+		if t.spoken && t.edit.Text() != "" {
+			t.stop()
 		}
 	}
 }
@@ -274,6 +292,22 @@ func (t *talk) during(ctx context.Context, f func(context.Context) error) error 
 		t.live.Draw()
 	})
 	return f(ctx)
+}
+
+// byVoice is during, for a part of the conversation that also ends when the user starts to type. enough is
+// closed by Enter, if there is one.
+func (t *talk) byVoice(ctx context.Context, enough chan struct{}, f func(context.Context) error) error {
+	return t.during(ctx, func(ctx context.Context) error {
+		t.locked(func() { t.spoken, t.enough, t.finished = true, enough, false })
+		defer t.locked(func() { t.spoken, t.enough = false, nil })
+		return f(ctx)
+	})
+}
+
+// wanted tells whether the user went to the keyboard: something is typed, was sent, or it is time to leave.
+func (t *talk) wanted() (yes bool) {
+	t.locked(func() { yes = t.left || len(t.queue) > 0 || t.edit.Text() != "" })
+	return yes
 }
 
 // put asks something in the place of the box.
@@ -385,6 +419,8 @@ func (t *talk) under(width, height int) []string {
 			}
 			out = append(out, line+muted.Render("  "+seconds(d.since)))
 		}
+	case t.label != "" && t.enough != nil:
+		out = append(out, "", spin+" "+soft.Render(t.label)+muted.Render("  "+seconds(t.since)+tr(" · Enter sends · esc closes", " · Enter envia · esc fecha")))
 	case t.label != "":
 		out = append(out, "", spin+" "+soft.Render(t.label+"…")+muted.Render("  "+seconds(t.since)+tr(" · esc interrupts", " · esc interrompe")))
 	}
@@ -433,11 +469,16 @@ func (t *talk) below(room int) []string {
 		return out
 	}
 	keys := tr("/ commands · ↑ earlier messages", "/ comandos · ↑ mensagens anteriores")
+	if t.hears {
+		keys = tr("/ commands · tab speaks · ↑ earlier messages", "/ comandos · tab fala · ↑ mensagens anteriores")
+	}
 	switch {
 	case time.Since(t.leaving) < 2*time.Second:
 		keys = tr("Ctrl-C again to leave", "Ctrl-C de novo para sair")
 	case len(t.queue) > 0:
 		keys = tr("goes when the answer ends · ↑ changes it", "vai quando a resposta terminar · ↑ muda")
+	case t.spoken:
+		keys = tr("speak, or type", "pode falar, ou digitar")
 	case t.stop != nil:
 		keys = tr("esc interrupts · Enter leaves the next message waiting", "esc interrompe · Enter deixa a próxima mensagem na fila")
 	case strings.Contains(t.edit.Text(), "\n") || ansi.StringWidth(t.edit.Text()) > room/2:

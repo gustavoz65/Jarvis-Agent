@@ -194,6 +194,9 @@ func (a *aloud) silence() {
 	}
 }
 
+// speaking tells whether something may still be heard.
+func (a *aloud) speaking() bool { return a != nil && a.texts != nil }
+
 // hush stops what is being said.
 func (a *aloud) hush() {
 	if a != nil && a.texts != nil {

@@ -24,6 +24,7 @@ import (
 	"github.com/gustavoz65/jarvis-agent/internal/conversation"
 	"github.com/gustavoz65/jarvis-agent/internal/llm"
 	"github.com/gustavoz65/jarvis-agent/internal/permissions"
+	"github.com/gustavoz65/jarvis-agent/internal/tools/media"
 	httptransport "github.com/gustavoz65/jarvis-agent/internal/transport/http"
 )
 
@@ -306,6 +307,7 @@ func chatCommands() [][2]string {
 		{tr("/profile", "/perfil"), tr("how it treats you, and your city", "como ele trata você, e a sua cidade")},
 		{tr("/forget", "/esquecer"), tr("erase what it remembers and the earlier conversations", "apaga o que ele lembra e as conversas antigas")},
 		{tr("/voice", "/voz"), tr("speak the answers aloud, or stop", "fala as respostas em voz alta, ou para de falar")},
+		{tr("/listen", "/ouvir"), tr("speak through the microphone; Tab also does, and Esc closes it", "fala com ele pelo microfone; Tab também abre, e Esc fecha")},
 		{tr("/full", "/acesso"), tr("full access: run actions without asking, except destructive ones; again turns it off", "acesso total: roda as ações sem perguntar, menos as destrutivas; de novo desliga")},
 		{tr("/board", "/quadro"), tr("the work in progress and what waits for you; /board 3 opens a card", "o trabalho em andamento e o que espera você; /quadro 3 abre um cartão")},
 		{tr("/tools", "/ferramentas"), tr("list what it can use", "lista o que ele pode usar")},
@@ -366,6 +368,9 @@ func chat(ctx context.Context, env environment, args []string) error {
 		}
 	}
 	defer func() { c.voice.hush() }() // it may be turned on later
+	if m, err := newMicrophone(env); c.talk != nil && err == nil && m != nil && media.FindMicrophone() == nil {
+		c.talk.locked(func() { c.talk.hears = true })
+	}
 	if *message != "" {
 		opened()
 		return c.interruptible(ctx, func(ctx context.Context) error {
@@ -419,6 +424,8 @@ func chat(ctx context.Context, env environment, args []string) error {
 				run = c.toggleVoice
 			case "/full", "/acesso":
 				run = c.toggleFullAccess
+			case listenWords[0], listenWords[1]:
+				run = c.startListening
 			}
 			if words := strings.Fields(line); line == "/tools" || line == "/ferramentas" {
 				run = c.listTools
@@ -504,6 +511,9 @@ type chatter struct {
 	effects    map[string]permissions.Effect
 	settled    func() // moves the greeting out of the way
 	tokens     int64  // of this conversation
+	// listening says that the conversation goes by voice: the microphone opens after each answer.
+	listening  bool
+	microphone *microphone
 	*console
 }
 
@@ -513,10 +523,15 @@ func (c *chatter) listen(ctx context.Context) (text string, err error) {
 		err = c.interruptible(ctx, func(ctx context.Context) error { text, err = c.ask(ctx, c.prompt()); return err })
 		return text, err
 	}
-	if text, err = c.talk.next(ctx); err == nil {
+	if text, err = c.heard(ctx); text == "" && err == nil {
+		text, err = c.talk.next(ctx)
+	}
+	if err == nil {
 		c.settled()
 		c.talk.locked(func() { c.talk.example = "" })
-		c.talk.said(text)
+		if !slices.Contains(listenWords, text) { // the screen shows it in another way
+			c.talk.said(text)
+		}
 	}
 	return text, err
 }

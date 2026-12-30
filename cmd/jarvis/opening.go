@@ -233,8 +233,11 @@ func (c *chatter) welcome(ctx context.Context, version string, h hello) {
 		if c.api.call(ctx, http.MethodGet, "/v1/weather", nil, &r) == nil {
 			found = sky(r)
 		}
-		t.locked(func() { air, known = found, false })
-		c.voice.say(ctx, "", strings.Join([]string{line, found, question}, " "))
+		t.locked(func() {
+			if air, known = found, false; t.example != "" { // else somebody wrote already, and wants an answer
+				c.voice.say(ctx, "", strings.Join([]string{line, found, question}, " "))
+			}
+		})
 	}()
 }
 
@@ -337,6 +340,9 @@ func (c *chatter) status(tokens int64) string {
 	var parts []string
 	if c.voice != nil {
 		parts = append(parts, tr("voice on", "voz ligada"))
+	}
+	if c.listening {
+		parts = append(parts, tr("microphone on", "microfone ligado"))
 	}
 	if c.fullAccess {
 		parts = append(parts, tr("full access", "acesso total"))

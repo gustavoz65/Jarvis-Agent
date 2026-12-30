@@ -83,6 +83,7 @@ func (w *wizard) parts() []part {
 		return func() (string, bool) { return tr("on", "ligado"), w.value(name) == "true" }
 	}
 	voice := part{name: tr("Voice", "Voz"), words: []string{"voice", "voz"}, now: w.voiceNow, check: w.testVoice, change: w.speech, permit: true}
+	ear := part{name: tr("Microphone", "Microfone"), words: []string{"microphone", "microfone", "mic"}, now: w.microphoneNow, check: w.testMicrophone, change: w.hearing}
 	if w.set["JARVIS_URL"] != "" {
 		voice.permit = false // the server has its own
 		return []part{{
@@ -97,7 +98,7 @@ func (w *wizard) parts() []part {
 				err = r.call(ctx, "GET", "/v1/me", nil, &me)
 				return me.Name, err
 			},
-		}, voice}
+		}, voice, ear}
 	}
 	all := []part{
 		{name: tr("Database", "Banco de dados"), words: []string{"database", "banco"}, now: w.databaseNow, check: w.testDatabase, change: w.place},
@@ -174,7 +175,7 @@ func (w *wizard) parts() []part {
 				}
 				return app.CheckPainter(ctx, c)
 			})},
-		voice,
+		voice, ear,
 		part{name: tr("Backup", "Cópia de segurança"), words: []string{"backup", "backups", "copia", "cópia"}, now: w.backupNow, check: w.testBackup, change: w.backup},
 		part{name: tr("You", "Você"), words: []string{"you", "voce", "perfil", "profile"}, now: func() (string, bool) { return "", true }, check: w.testUser,
 			change: func(ctx context.Context) error { return w.identify(ctx, true) }},

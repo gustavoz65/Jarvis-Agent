@@ -154,6 +154,11 @@ func voiceOrigin(made string) string {
 
 // voiceProblem explains a failure of the service that speaks.
 func voiceProblem(err error) error {
+	return serviceProblem(err, tr("The voice service", "O serviço de voz"))
+}
+
+// serviceProblem explains a failure of the service with that name, which opens the sentence.
+func serviceProblem(err error, name string) error {
 	var e *llm.Error
 	if !errors.As(err, &e) {
 		return err
@@ -161,15 +166,15 @@ func voiceProblem(err error) error {
 	var text string
 	switch e.Kind {
 	case llm.ErrAuth:
-		text = tr("The voice service refused the key, or the key may not do this.", "O serviço de voz não aceitou a chave, ou a chave não tem permissão para isso.")
+		text = name + tr(" refused the key, or the key may not do this.", " não aceitou a chave, ou a chave não tem permissão para isso.")
 	case llm.ErrBilling:
-		text = tr("There is no credit left at the voice service, or the plan does not include this voice.", "Acabou o crédito no serviço de voz, ou o plano não inclui esta voz.")
+		text = name + tr(" says that there is no credit left, or that the plan does not include this.", " diz que acabou o crédito, ou que o plano não inclui isso.")
 	case llm.ErrModelNotFound:
-		text = tr("The voice service did not find this voice.", "O serviço de voz não achou esta voz.")
+		text = name + tr(" did not find what was chosen.", " não achou o que foi escolhido.")
 	case llm.ErrRateLimit:
-		text = tr("The voice service refused: too many requests. Wait a little.", "O serviço de voz recusou: pedidos demais. Espere um pouco.")
+		text = name + tr(" refused: too many requests. Wait a little.", " recusou: pedidos demais. Espere um pouco.")
 	case llm.ErrTimeout, llm.ErrNetwork:
-		text = tr("The voice service did not answer.", "O serviço de voz não respondeu.")
+		text = name + tr(" did not answer.", " não respondeu.")
 	default:
 		return err
 	}
