@@ -100,6 +100,36 @@ func NewVoice(c config.Config) (media.Voice, error) {
 	return openaicompat.NewSpeaker(o, c.Tools.Media.Voice), nil
 }
 
+// NewEar returns who writes down what the user says, or nil when nobody is configured. ElevenLabs does it
+// with the key that already speaks.
+func NewEar(c config.Config) (media.Ear, error) {
+	m, speech := c.Tools.Media.Listen, c.Tools.Media.Speech
+	if m.Provider == "" && speech.Provider == "elevenlabs" {
+		m.Provider = speech.Provider
+	}
+	if m.Provider == speech.Provider && m.URL == "" {
+		m.URL, m.Key = speech.URL, cmp.Or(m.Key, speech.Key)
+	}
+	switch m.Provider {
+	case "", "off":
+		return nil, nil
+	case "elevenlabs":
+		if m.Key == "" {
+			return nil, errors.New("JARVIS_LISTEN_API_KEY is required")
+		}
+		return elevenlabs.NewTranscriber(library(m, elevenlabs.DefaultURL, elevenlabs.DefaultEarModel)), nil
+	}
+	m.Model = cmp.Or(m.Model, "whisper-1") // the name that every service of this kind takes
+	o, err := service(c.LLM, m)
+	if err == nil && o.BaseURL == "" {
+		err = errors.New("JARVIS_LISTEN_BASE_URL or OPENAI_COMPAT_BASE_URL is required")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return openaicompat.NewTranscriber(o), nil
+}
+
 func newFish(c config.Config) *fish.Speaker {
 	return fish.NewSpeaker(library(c.Tools.Media.Speech, fish.DefaultURL, fish.DefaultModel), c.Tools.Media.Voice)
 }

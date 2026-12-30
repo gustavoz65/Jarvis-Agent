@@ -254,7 +254,13 @@ func (c *Client) post(ctx context.Context, path string, body any, accept string)
 
 func (c *Client) do(ctx context.Context, method, address string, body any, accept string) (*http.Response, error) {
 	var in io.Reader
-	if body != nil {
+	kind := "application/json"
+	if form, ok := body.(Form); ok {
+		var err error
+		if in, kind, err = form.encode(); err != nil {
+			return nil, err
+		}
+	} else if body != nil {
 		raw, err := json.Marshal(body)
 		if err != nil {
 			return nil, err
@@ -265,7 +271,7 @@ func (c *Client) do(ctx context.Context, method, address string, body any, accep
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", kind)
 	req.Header.Set("Accept", accept)
 	if c.o.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.o.APIKey)

@@ -3,6 +3,7 @@ package elevenlabs
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -45,6 +46,19 @@ func TestSpeaker(t *testing.T) {
 	}
 	if v, err := s.About(t.Context()); err != nil || v.Name != "Dora" || v.Category != "professional" || v.Labels["language"] != "pt" {
 		t.Errorf("%+v %v", v, err)
+	}
+	ear := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		file, _, err := r.FormFile("file")
+		if err != nil || r.URL.Path != "/v1/speech-to-text" || r.Header.Get("Xi-Api-Key") != "k" || r.FormValue("model_id") != "m" || r.FormValue("language_code") != "pt" || r.FormValue("file_format") != "pcm_s16le_16" {
+			t.Errorf("%s %v %v", r.URL, r.Form, err)
+			return
+		}
+		sent, _ := io.ReadAll(file)
+		_, _ = w.Write([]byte(`{"language_code":"por","text":"` + string(sent) + `","words":[]}`))
+	}))
+	defer ear.Close()
+	if got, err := NewTranscriber(openaicompat.Options{BaseURL: ear.URL, APIKey: "k", Model: "m", Idle: time.Second, Total: time.Second}).Transcribe(t.Context(), []byte("bom dia"), "pt"); err != nil || got != "bom dia" {
+		t.Errorf("%q %v", got, err)
 	}
 	for _, f := range s.Formats() {
 		if formats[f] == "" {

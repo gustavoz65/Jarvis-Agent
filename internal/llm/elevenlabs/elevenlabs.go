@@ -1,4 +1,4 @@
-// Package elevenlabs speaks with the voices of ElevenLabs.
+// Package elevenlabs speaks with the voices of ElevenLabs, and writes down what is said.
 package elevenlabs
 
 import (
@@ -14,6 +14,8 @@ const (
 	DefaultURL = "https://api.elevenlabs.io"
 	// DefaultModel is the one the service recommends for agents that speak.
 	DefaultModel = "eleven_v4_turbo"
+	// DefaultEarModel is the one that writes down speech.
+	DefaultEarModel = "scribe_v3"
 )
 
 // formats are the names the service gives to the kinds of file. Those of a higher rate need a higher plan.
@@ -28,8 +30,32 @@ type Speaker struct {
 // NewSpeaker builds a speaker. Options.Model names the model, and voice is the id of one that the account
 // may use.
 func NewSpeaker(o openaicompat.Options, voice string) *Speaker {
+	return &Speaker{client(o), o.Model, voice}
+}
+
+// client sends the key as this service wants it.
+func client(o openaicompat.Options) *openaicompat.Client {
 	o.Header, o.APIKey = map[string]string{"xi-api-key": o.APIKey}, ""
-	return &Speaker{openaicompat.New(o), o.Model, voice}
+	return openaicompat.New(o)
+}
+
+// Transcriber writes down what is said.
+type Transcriber struct {
+	c     *openaicompat.Client
+	model string
+}
+
+// NewTranscriber builds a transcriber. Options.Model names the model.
+func NewTranscriber(o openaicompat.Options) *Transcriber { return &Transcriber{client(o), o.Model} }
+
+// Transcribe returns what is said in an audio of one channel of 16 bits, with 16000 samples per second.
+func (t *Transcriber) Transcribe(ctx context.Context, audio []byte, language string) (string, error) {
+	var out struct{ Text string }
+	err := t.c.Request(ctx, http.MethodPost, "/v1/speech-to-text", openaicompat.Form{Fields: map[string]string{
+		"model_id": t.model, "language_code": language, "file_format": "pcm_s16le_16", "timestamps_granularity": "none",
+		"tag_audio_events": "false", "no_verbatim": "true", // without the laughs, nor the "hum"
+	}, Name: "speech.pcm", File: audio}, &out)
+	return out.Text, err
 }
 
 // Formats are the kinds of file it can make.

@@ -1,10 +1,13 @@
 package openaicompat
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 
@@ -73,6 +76,59 @@ func (*Speaker) Formats() []string { return []string{"mp3", "wav", "flac", "opus
 // Speak returns a file of audio.
 func (s *Speaker) Speak(ctx context.Context, text, format string) ([]byte, error) {
 	return s.c.request(ctx, http.MethodPost, s.c.o.BaseURL+"/audio/speech", map[string]any{"model": s.c.o.Model, "voice": s.voice, "input": text, "response_format": format})
+}
+
+// Form is a body that carries a file.
+type Form struct {
+	Fields map[string]string
+	Name   string // of the file
+	File   []byte
+}
+
+func (f Form) encode() (io.Reader, string, error) {
+	var b bytes.Buffer
+	w := multipart.NewWriter(&b)
+	for name, v := range f.Fields {
+		if err := w.WriteField(name, v); err != nil {
+			return nil, "", err
+		}
+	}
+	file, err := w.CreateFormFile("file", f.Name)
+	if err == nil {
+		_, err = file.Write(f.File)
+	}
+	if err == nil {
+		err = w.Close()
+	}
+	return &b, w.FormDataContentType(), err
+}
+
+// Transcriber writes down what is said, over the /audio/transcriptions endpoint.
+type Transcriber struct{ c *Client }
+
+// NewTranscriber builds a transcriber. Options.Model names the model.
+func NewTranscriber(o Options) *Transcriber { return &Transcriber{New(o)} }
+
+// Transcribe returns what is said in an audio of one channel of 16 bits, with 16000 samples per second.
+func (t *Transcriber) Transcribe(ctx context.Context, audio []byte, language string) (string, error) {
+	var out struct{ Text string }
+	err := t.c.Request(ctx, http.MethodPost, "/audio/transcriptions", Form{
+		Fields: map[string]string{"model": t.c.o.Model, "language": language, "response_format": "json"},
+		Name:   "speech.wav", File: wave(audio),
+	}, &out)
+	return out.Text, err
+}
+
+// wave puts before the audio the header of a WAV file.
+func wave(audio []byte) []byte {
+	const rate = 16_000
+	size := uint32(len(audio)) //nolint:gosec // a minute of speech
+	b := binary.LittleEndian.AppendUint32([]byte("RIFF"), 36+size)
+	b = binary.LittleEndian.AppendUint32(append(b, "WAVEfmt "...), 16)
+	for _, v := range []uint16{1, 1, rate, 0, rate * 2, 0, 2, 16} { // PCM, channels, samples and bytes per second, bytes and bits of a sample
+		b = binary.LittleEndian.AppendUint16(b, v)
+	}
+	return append(binary.LittleEndian.AppendUint32(append(b, "data"...), size), audio...)
 }
 
 // request returns the whole answer of an address of the service.

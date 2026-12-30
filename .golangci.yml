@@ -12,7 +12,7 @@ linters:
   exclusions:
     presets: [std-error-handling]
     rules:
-      - path: internal/tools/screen/.*_windows\.go # calls into Windows are made of addresses and small numbers
+      - path: internal/tools/(media|screen)/.*_windows\.go # calls into Windows are made of addresses and small numbers
         text: "G103|G115"
         linters: [gosec]
       - path: _test\.go

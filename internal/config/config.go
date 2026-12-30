@@ -127,8 +127,9 @@ type Tools struct {
 type Media struct {
 	Vision        []Route // the first model that sees, and the ones to try when it fails
 	Image, Speech MediaService
-	Voice         string // empty uses the default of the provider
-	KeepSpeech    int64  // bytes of what was already said that the command keeps, to say it again without the service
+	Listen        MediaService // writes down what the user says; empty uses the service of the voice, when it can
+	Voice         string       // empty uses the default of the provider
+	KeepSpeech    int64        // bytes of what was already said that the command keeps, to say it again without the service
 }
 
 // MediaService is who makes pictures or speech. An empty address or key uses that of the provider.
@@ -230,6 +231,8 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 					r.url("JARVIS_IMAGE_BASE_URL", ""), Secret(r.str("JARVIS_IMAGE_API_KEY", ""))},
 				Speech: MediaService{r.oneOf("JARVIS_SPEECH_PROVIDER", "", "", "system", "openai", "fish", "elevenlabs"), r.str("JARVIS_SPEECH_MODEL", ""),
 					r.url("JARVIS_SPEECH_BASE_URL", ""), Secret(r.str("JARVIS_SPEECH_API_KEY", ""))},
+				Listen: MediaService{r.oneOf("JARVIS_LISTEN_PROVIDER", "", "", "off", "openai", "elevenlabs"), r.str("JARVIS_LISTEN_MODEL", ""),
+					r.url("JARVIS_LISTEN_BASE_URL", ""), Secret(r.str("JARVIS_LISTEN_API_KEY", ""))},
 				Voice:      r.str("JARVIS_SPEECH_VOICE", ""),
 				KeepSpeech: int64(r.intRange("JARVIS_SPEECH_KEEP_MB", 0, 0, 100_000)) << 20,
 			},

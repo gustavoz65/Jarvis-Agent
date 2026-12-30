@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -26,6 +27,16 @@ func TestMakingPicturesAndSpeech(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&sent)
 		if r.Header.Get("Authorization") != "Bearer k" {
 			t.Errorf("%s without the key", r.URL)
+		}
+		if r.URL.Path == "/audio/transcriptions" {
+			file, h, err := r.FormFile("file")
+			if err != nil || h.Filename != "speech.wav" || r.FormValue("model") == "" || r.FormValue("language") != "pt" {
+				t.Errorf("%v %v", r.Form, err)
+				return
+			}
+			raw, _ := io.ReadAll(file)
+			_ = json.NewEncoder(w).Encode(map[string]string{"text": string(raw)})
+			return
 		}
 		prompt, _ := sent["prompt"].(string)
 		switch {
@@ -60,6 +71,11 @@ func TestMakingPicturesAndSpeech(t *testing.T) {
 	var e *llm.Error
 	if _, err := p.Paint(t.Context(), "refused", "tall"); !errors.As(err, &e) || !strings.Contains(err.Error(), "not allowed") || sent["size"] != "1024x1536" {
 		t.Errorf("%v %v", err, sent)
+	}
+	// JSON has no byte 0x80, which is the first one of 16000.
+	header := "RIFF\x28\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\ufffd\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x04\x00\x00\x00"
+	if got, err := (&Transcriber{c}).Transcribe(t.Context(), []byte("1234"), "pt"); err != nil || got != header+"1234" {
+		t.Errorf("%q %v", got, err)
 	}
 	if got, err := (&Speaker{c, "dora"}).Speak(t.Context(), "olá", "mp3"); err != nil || string(got) != "sound" || sent["voice"] != "dora" || sent["input"] != "olá" || sent["response_format"] != "mp3" {
 		t.Errorf("%q %v %v", got, err, sent)
