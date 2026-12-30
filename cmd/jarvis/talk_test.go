@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/charmbracelet/colorprofile"
@@ -181,6 +182,56 @@ func TestHail(t *testing.T) {
 		if got, _ := hail(night, "", seed); strings.Contains(got, "%") || strings.Contains(got, " ,") || strings.Contains(got, "morning") {
 			t.Errorf("at night: %q", got)
 		}
+	}
+}
+
+func TestTheOrbTurnsUntilTheFirstMessage(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		width, height int
+		end           func(*chatter)
+		wait          time.Duration
+		turning       bool
+	}{
+		"nobody writes":         {100, 40, nil, 5 * time.Second, true},
+		"left alone":            {100, 40, nil, orbTurns + time.Second, false},
+		"a message":             {100, 40, func(c *chatter) { c.talk.typed("hi\r"); _, _ = c.listen(t.Context()) }, time.Second, false},
+		"no room for the orb":   {50, 40, nil, time.Second, false},
+		"a menu that needs it":  {100, 25, func(c *chatter) { c.talk.typed("/") }, time.Second, false},
+		"a menu that fits here": {100, 60, func(c *chatter) { c.talk.typed("/") }, time.Second, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				k := newTalk(t, true)
+				var screen bytes.Buffer
+				k.live.Out, k.measure = &screen, func() (int, int) { return tc.width, tc.height }
+				k.live.Size = k.measure
+				c := &chatter{console: &console{screen: k.screen}, api: &remote{}}
+				c.welcome(t.Context(), "v1", hello{called: "Ana"})
+				if tc.end != nil {
+					tc.end(c)
+				}
+				now := func() (frame int, greeting bool) {
+					synctest.Wait()
+					k.locked(func() { frame, greeting = k.frame, k.splash != nil })
+					return frame, greeting
+				}
+				time.Sleep(tc.wait)
+				before, _ := now()
+				time.Sleep(time.Second)
+				after, greeting := now()
+				if moved := after > before; moved != tc.turning || greeting != tc.turning {
+					t.Errorf("it turns: %v, in the greeting: %v, want %v", moved, greeting, tc.turning)
+				}
+				k.locked(func() {
+					if !strings.Contains(ansi.Strip(screen.String()), "v1") {
+						t.Error("the greeting was not shown")
+					}
+				})
+				close(k.done)
+			})
+		})
 	}
 }
 

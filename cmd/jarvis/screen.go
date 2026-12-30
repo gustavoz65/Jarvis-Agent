@@ -94,6 +94,9 @@ func (s *screen) clear() {
 	}
 }
 
+// frameEach is the time between two drawings of what moves.
+const frameEach = 90 * time.Millisecond
+
 var frames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 // busy shows that something is going on, until rest or anything written.
@@ -124,7 +127,7 @@ func (s *screen) relabel(label string) {
 }
 
 func (s *screen) spin(stop chan struct{}) {
-	t := time.NewTicker(90 * time.Millisecond)
+	t := time.NewTicker(frameEach)
 	defer t.Stop()
 	for {
 		select {

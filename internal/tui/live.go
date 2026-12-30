@@ -19,6 +19,7 @@ type Live struct {
 	tail  string // the last line of the text, while it did not end
 	drawn []int  // the width of each line that is on the screen and will be replaced
 	width int    // of the terminal at that moment
+	cut   bool   // some lines did not fit
 }
 
 // Print adds text. Its colours do not go through a line break.
@@ -36,6 +37,9 @@ func (l *Live) Resized() bool {
 	w, _ := l.Size()
 	return w != l.width
 }
+
+// Cut tells that the terminal is too low for the last drawing, which lost its first lines.
+func (l *Live) Cut() bool { return l.cut }
 
 // Clear empties the screen, and keeps the history of the terminal.
 func (l *Live) Clear() {
@@ -85,6 +89,7 @@ func (l *Live) render(done []string) {
 		under = append(under, ansi.Truncate(l.tail, width*max(1, height/4), "…"))
 	}
 	under = append(under, l.Under(width, height)...)
+	l.cut = len(under) >= height
 	under = under[max(0, len(under)-height+1):] // what left the screen cannot be replaced
 	for i, line := range under {
 		if i > 0 {

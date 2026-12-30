@@ -35,10 +35,12 @@ const logoWidth = 45
 // orbTones go from the light in the middle to the edge.
 var orbTones = lipgloss.Blend1D(8, lipgloss.Color("#CBD99C"), mossLight, moss, mossDark)
 
+func orbFits(width, height int) bool { return width >= tui.OrbWidth+38 && height >= 24 }
+
 // banner has the orb on the left, and on the right the name over some lines. Without room for the orb,
 // only the text is left. turns is how much the orb turned.
 func banner(turns float64, width, height int, text func(room int) []string) []string {
-	if width < tui.OrbWidth+38 || height < 24 {
+	if !orbFits(width, height) {
 		return append([]string{"", "  " + accent.Render("J A R V I S"), ""}, indent(text(width-2), "  ")...)
 	}
 	const gap = 4
@@ -75,6 +77,9 @@ func indent(lines []string, by string) []string {
 
 // turnsEach is how far the orb goes in a frame.
 const turnsEach = 0.015
+
+// orbTurns is how long it goes on in the greeting: a terminal that was left open should not work for nothing.
+const orbTurns = time.Minute
 
 // open shows the orb while the agent starts. What it returns ends that.
 func (c *chatter) open(whole bool) func() {
@@ -148,8 +153,8 @@ func when(s scheduler.Schedule) time.Time {
 	return *s.NextRunAt
 }
 
-// welcome greets the user. The weather may still be on its way: the greeting waits for it a little, at the
-// bottom of the screen, while the user can already type.
+// welcome greets the user, who can already type. The orb turns until the first message, for a while. The
+// weather may still be on its way: it joins the greeting when it comes.
 func (c *chatter) welcome(ctx context.Context, version string, h hello) {
 	if c.talk == nil {
 		c.printf("Jarvis %s\n", version)
@@ -174,53 +179,62 @@ func (c *chatter) welcome(ctx context.Context, version string, h hello) {
 	draw := func(width, height int) []string {
 		return append(banner(float64(c.frame)*turnsEach, width, height, text), "")
 	}
-	ready := make(chan string, 1)
-	if known {
-		c.busy(tr("Looking at the sky", "Olhando o céu"))
-		go func() {
-			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			defer cancel()
-			var r weather.Report
-			if err := c.api.call(ctx, http.MethodGet, "/v1/weather", nil, &r); err != nil {
-				ready <- ""
-				return
-			}
-			ready <- sky(r)
-		}()
-	}
-	c.talk.locked(func() {
-		c.talk.splash = draw
-		c.talk.example = example()
-		c.talk.status = c.status(0)
-		c.talk.live.Draw()
-	})
+	t := c.talk
 	// settled moves the greeting to the history of the terminal, once.
 	settled := sync.OnceFunc(func() {
-		if known {
-			c.rest()
-		}
-		c.talk.locked(func() {
+		t.locked(func() {
 			known = false
 			width, height := c.measure()
 			lines := draw(width-1, height)
-			c.talk.splash = nil
-			c.talk.live.Print(strings.Join(lines[:len(lines)-1], "\n") + "\n")
+			t.splash = nil
+			t.live.Print(strings.Join(lines[:len(lines)-1], "\n") + "\n")
 		})
 	})
 	c.settled = settled
-	if !known {
-		settled()
+	t.locked(func() {
+		t.splash = draw
+		t.example = example()
+		t.status = c.status(0)
+		t.live.Draw()
+	})
+	go func() {
+		tick := time.NewTicker(frameEach)
+		defer tick.Stop()
+		for end := time.Now().Add(orbTurns); ; {
+			select {
+			case <-t.done:
+				return
+			case <-tick.C:
+			}
+			var over bool
+			t.locked(func() {
+				width, height := c.measure()
+				over = t.splash == nil || !known && (time.Now().After(end) || !orbFits(width-1, height) || t.live.Cut())
+				if !over {
+					c.frame++
+					t.live.Draw()
+				}
+			})
+			if over {
+				settled()
+				return
+			}
+		}
+	}()
+	if h.at == "" {
 		c.voice.say(ctx, line+" "+question)
 		return
 	}
 	go func() {
-		select {
-		case found := <-ready:
-			c.talk.locked(func() { air = found })
-			settled()
-			c.voice.say(ctx, strings.Join([]string{line, found, question}, " "))
-		case <-ctx.Done():
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		var r weather.Report
+		found := ""
+		if c.api.call(ctx, http.MethodGet, "/v1/weather", nil, &r) == nil {
+			found = sky(r)
 		}
+		t.locked(func() { air, known = found, false })
+		c.voice.say(ctx, strings.Join([]string{line, found, question}, " "))
 	}()
 }
 
