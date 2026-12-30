@@ -79,7 +79,7 @@ func (s *Speaker) Speak(ctx context.Context, text, format string) ([]byte, error
 func (c *Client) request(ctx context.Context, method, address string, body any) ([]byte, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, c.o.Total, errTotal)
 	defer cancel()
-	watch := newIdleWatch(ctx, c.o.Total) // nothing arrives until it is ready
+	watch := newIdleWatch(ctx, c.o.Total, c.o.Total) // nothing arrives until it is ready
 	defer watch.stop()
 	resp, err := c.do(watch.ctx, method, address, body, "*/*")
 	if err != nil {

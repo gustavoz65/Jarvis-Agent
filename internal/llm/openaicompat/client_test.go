@@ -155,6 +155,28 @@ func TestFailuresAreClassified(t *testing.T) {
 	}
 }
 
+// The first sign has a limit of its own, which does not count for the rest of the answer.
+func TestTheFirstSignHasItsOwnLimit(t *testing.T) {
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Stuck") != "" {
+			_, _ = io.Copy(io.Discard, r.Body)
+			<-r.Context().Done()
+			return
+		}
+		sse(w, `{"choices":[{"delta":{"content":"a"}}]}`)
+		time.Sleep(100 * time.Millisecond)
+		sse(w, `{"choices":[{"delta":{"content":"b"},"finish_reason":"stop"}]}`, `[DONE]`)
+	})
+	c.o.First = 50 * time.Millisecond
+	if resp, err := c.Complete(t.Context(), llm.Request{}, nil); err != nil || resp.Message.Content != "ab" {
+		t.Errorf("an answer that began in time: %v %v", resp, err)
+	}
+	c.o.Header = map[string]string{"Stuck": "yes"}
+	if _, err := c.Complete(t.Context(), llm.Request{}, nil); llm.KindOf(err) != llm.ErrTimeout || !strings.Contains(err.Error(), "50ms") {
+		t.Errorf("one that did not begin: %v", err)
+	}
+}
+
 func TestCallerCancellationIsNotAProviderError(t *testing.T) {
 	started := make(chan struct{})
 	c := serve(t, func(_ http.ResponseWriter, r *http.Request) {

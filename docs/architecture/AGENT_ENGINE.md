@@ -80,7 +80,7 @@ entram na transcrição na ordem das chamadas.
 
 ## Eventos
 
-Um run publica `text_delta`, `reasoning_delta`, `stream_reset`, `tool_started`, `tool_finished`,
+Um run publica `text_delta`, `reasoning_delta`, `stream_reset`, `model_fallback`, `tool_started`, `tool_finished`,
 `approval_required`, `compacted` e `run_status`. Os deltas são efêmeros; os demais são gravados em
 `run_events` com sequência, e um cliente que reconecta retoma do último `seq` que viu.
 `stream_reset` avisa que o texto parcial de uma tentativa que falhou deve ser descartado.

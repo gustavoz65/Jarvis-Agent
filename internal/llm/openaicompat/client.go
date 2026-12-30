@@ -4,6 +4,7 @@ package openaicompat
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -40,6 +41,8 @@ type Options struct {
 	Header  map[string]string // beyond the usual ones
 	// Idle bounds the silence between two chunks of a stream, and the wait for the first one.
 	Idle time.Duration
+	// First, when set, bounds the wait for the first chunk instead.
+	First time.Duration
 	// Total bounds a whole request.
 	Total time.Duration
 	HTTP  *http.Client
@@ -170,7 +173,7 @@ func (c *Client) body(req llm.Request) Body {
 func (c *Client) Complete(ctx context.Context, req llm.Request, onEvent llm.StreamFunc) (*llm.Response, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, c.o.Total, errTotal)
 	defer cancel()
-	watch := newIdleWatch(ctx, c.o.Idle)
+	watch := newIdleWatch(ctx, cmp.Or(c.o.First, c.o.Idle), c.o.Idle)
 	defer watch.stop()
 
 	resp, err := c.post(watch.ctx, "/chat/completions", c.body(req), "text/event-stream")
@@ -278,7 +281,7 @@ func (c *Client) fail(kind llm.ErrorKind, message string, err error) *llm.Error 
 // context error back, so nobody retries on its behalf.
 func (c *Client) classifyTransport(w *idleWatch, err error) error {
 	if w.idled() {
-		return c.fail(llm.ErrTimeout, fmt.Sprintf("no data for %s", c.o.Idle), err)
+		return c.fail(llm.ErrTimeout, fmt.Sprintf("no data for %s", w.limit), err)
 	}
 	switch cause := context.Cause(w.parent); {
 	case errors.Is(cause, errTotal):

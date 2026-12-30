@@ -63,11 +63,19 @@ func TestFallsBackAndRemembersTheBadRoute(t *testing.T) {
 	p := build(&waits, Route{a, "ma"}, Route{b, "mb"})
 	now := time.Now()
 	p.now = func() time.Time { return now }
+	told := 0
 	for range 2 {
-		resp, err := p.Complete(t.Context(), llm.Request{Model: "pinned"}, nil)
+		resp, err := p.Complete(t.Context(), llm.Request{Model: "pinned"}, func(e llm.StreamEvent) {
+			if e.Kind == llm.EventFallback && e.Text == "mb" {
+				told++
+			}
+		})
 		if err != nil || resp.Provider != "b" {
 			t.Fatalf("resp %+v err %v", resp, err)
 		}
+	}
+	if told != 2 {
+		t.Errorf("who listens was told %d times that another model answers", told)
 	}
 	if len(a.seen) != 1 || a.seen[0] != "pinned" || b.seen[0] != "mb" || len(waits) != 0 {
 		t.Errorf("a saw %v, b saw %v, waits %v", a.seen, b.seen, waits)
@@ -75,6 +83,44 @@ func TestFallsBackAndRemembersTheBadRoute(t *testing.T) {
 	now = now.Add(time.Hour)
 	if resp, _ := p.Complete(t.Context(), llm.Request{}, nil); resp.Provider != "a" {
 		t.Error("the preferred route did not come back after its cooldown")
+	}
+}
+
+// With another model to ask, one that is stuck gets one chance, and then is left alone for longer and longer.
+func TestAStuckModelIsLeftAlone(t *testing.T) {
+	stuck := fail(llm.ErrTimeout)
+	a := &script{name: "a", steps: []error{stuck, stuck, stuck, nil, stuck}}
+	b := &script{name: "b"}
+	var waits []time.Duration
+	p := build(&waits, Route{a, "ma"}, Route{b, "mb"})
+	now := time.Now()
+	p.now = func() time.Time { return now }
+	ask := func(after time.Duration) string {
+		t.Helper()
+		now = now.Add(after)
+		resp, err := p.Complete(t.Context(), llm.Request{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Provider
+	}
+	for i, step := range []struct {
+		after time.Duration
+		asked int // how many times the first one was, in all
+		by    string
+	}{{0, 1, "b"}, {29 * time.Second, 1, "b"}, {2 * time.Second, 2, "b"}, {59 * time.Second, 2, "b"}, {2 * time.Second, 3, "b"}, {119 * time.Second, 3, "b"},
+		{2 * time.Second, 4, "a"}, {0, 5, "b"}, {31 * time.Second, 6, "a"}} {
+		if by := ask(step.after); by != step.by || len(a.seen) != step.asked {
+			t.Errorf("step %d: %s answered, and the first was asked %d times; want %s and %d", i, by, len(a.seen), step.by, step.asked)
+		}
+	}
+	if len(waits) != 0 {
+		t.Errorf("it waited %v for a stuck model", waits)
+	}
+
+	a = &script{name: "a", steps: []error{fail(llm.ErrServer), fail(llm.ErrServer)}}
+	if resp, err := build(&waits, Route{a, "ma"}, Route{b, "mb"}).Complete(t.Context(), llm.Request{}, nil); err != nil || resp.Provider != "b" || len(a.seen) != 2 {
+		t.Errorf("a broken one: %v %v, %d attempts", resp, err, len(a.seen))
 	}
 }
 

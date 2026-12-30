@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/gustavoz65/jarvis-agent/internal/config"
 	"github.com/gustavoz65/jarvis-agent/internal/llm"
@@ -38,12 +39,18 @@ func newProvider(c config.LLM, log *slog.Logger) (llm.Provider, error) {
 	return chain(c, append([]config.Route{c.Primary}, c.Fallbacks...), log)
 }
 
+// firstWait is how long a model may give no sign when there is another one to ask.
+const firstWait = 45 * time.Second
+
 func chain(c config.LLM, list []config.Route, log *slog.Logger) (llm.Provider, error) {
 	var routes []resilient.Route
-	for _, r := range list {
+	for i, r := range list {
 		o, err := vendor(c, r.Provider, r.Model)
 		if err != nil {
 			return nil, err
+		}
+		if i < len(list)-1 && remote(r.Provider) { // a local model is slow, not stuck
+			o.First = min(o.Idle, firstWait)
 		}
 		routes = append(routes, resilient.Route{Provider: privacy.Wrap(openaicompat.New(o), c.RedactPII && remote(r.Provider)), Model: r.Model})
 	}

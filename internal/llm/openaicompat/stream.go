@@ -213,19 +213,21 @@ type idleWatch struct {
 	cancel context.CancelFunc
 	timer  *time.Timer
 	idle   time.Duration
+	limit  time.Duration // the one that is running
 	fired  atomic.Bool
 }
 
-func newIdleWatch(parent context.Context, idle time.Duration) *idleWatch {
-	w := &idleWatch{parent: parent, idle: idle}
+// newIdleWatch waits first until the first sign of life, and then idle between any two.
+func newIdleWatch(parent context.Context, first, idle time.Duration) *idleWatch {
+	w := &idleWatch{parent: parent, idle: idle, limit: first}
 	w.ctx, w.cancel = context.WithCancel(parent)
-	w.timer = time.AfterFunc(idle, func() {
+	w.timer = time.AfterFunc(first, func() {
 		w.fired.Store(true)
 		w.cancel()
 	})
 	return w
 }
 
-func (w *idleWatch) touch()      { w.timer.Reset(w.idle) }
+func (w *idleWatch) touch()      { w.limit = w.idle; w.timer.Reset(w.idle) }
 func (w *idleWatch) idled() bool { return w.fired.Load() }
 func (w *idleWatch) stop()       { w.timer.Stop(); w.cancel() }

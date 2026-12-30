@@ -23,7 +23,7 @@ func (e *Embedder) Model() string { return e.c.o.Model }
 func (e *Embedder) Embed(ctx context.Context, kind llm.EmbedKind, texts []string) ([][]float32, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, e.c.o.Total, errTotal)
 	defer cancel()
-	watch := newIdleWatch(ctx, e.c.o.Idle)
+	watch := newIdleWatch(ctx, e.c.o.Idle, e.c.o.Idle)
 	defer watch.stop()
 	body := map[string]any{"model": e.c.o.Model, "input": texts, "encoding_format": "float"}
 	if e.c.o.Dialect.EmbedInput != nil {

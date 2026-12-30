@@ -38,6 +38,7 @@ type route struct {
 	Route
 	mu       sync.Mutex
 	coldTill time.Time
+	failures int // since it last answered
 }
 
 // New builds a resilient provider. At least one route is required.
@@ -73,18 +74,24 @@ func (p *Provider) Complete(ctx context.Context, req llm.Request, onEvent llm.St
 		onEvent.Emit(e.Kind, e.Text)
 	}
 	var last error
-	for _, r := range p.order() {
+	order := p.order()
+	for i, r := range order {
 		req.Model = r.Model
 		if pinned != "" && r == p.routes[0] {
 			req.Model = pinned // the caller's choice only makes sense on the preferred provider
 		}
-		resp, err := p.tryRoute(ctx, r, req, emit, func() {
+		if r != p.routes[0] {
+			onEvent.Emit(llm.EventFallback, r.Model)
+		}
+		another := i+1 < len(order) && !order[i+1].cold(p.now())
+		resp, err := p.tryRoute(ctx, r, req, another, emit, func() {
 			if streamed {
 				onEvent.Emit(llm.EventReset, "")
 				streamed = false
 			}
 		})
 		if err == nil {
+			r.warm()
 			return resp, nil
 		}
 		last = err
@@ -92,13 +99,19 @@ func (p *Provider) Complete(ctx context.Context, req llm.Request, onEvent llm.St
 		if !errors.As(err, &e) || !e.Fallback() {
 			return nil, err
 		}
-		r.cool(p.now().Add(cooldown(e)))
+		r.cool(p.now(), cooldown(e))
 		p.o.Log.WarnContext(ctx, "inference route failed", "provider", r.Provider.Name(), "model", req.Model, "kind", string(e.Kind), "err", err)
 	}
 	return nil, last
 }
 
-func (p *Provider) tryRoute(ctx context.Context, r *route, req llm.Request, emit llm.StreamFunc, reset func()) (*llm.Response, error) {
+// tryRoute asks one model. With another one to ask it insists less: only a failure that comes soon is worth
+// a second attempt.
+func (p *Provider) tryRoute(ctx context.Context, r *route, req llm.Request, another bool, emit llm.StreamFunc, reset func()) (*llm.Response, error) {
+	attempts := p.o.MaxAttempts
+	if another {
+		attempts = min(attempts, 2)
+	}
 	for attempt := 1; ; attempt++ {
 		reset()
 		resp, err := r.Provider.Complete(ctx, req, emit)
@@ -106,7 +119,7 @@ func (p *Provider) tryRoute(ctx context.Context, r *route, req llm.Request, emit
 			return resp, nil
 		}
 		var e *llm.Error
-		if !errors.As(err, &e) || !e.Retryable() || attempt >= p.o.MaxAttempts {
+		if !errors.As(err, &e) || !e.Retryable() || attempt >= attempts || another && e.Kind == llm.ErrTimeout {
 			reset()
 			return nil, err
 		}
@@ -155,16 +168,27 @@ func (r *route) cold(now time.Time) bool {
 	return now.Before(r.coldTill)
 }
 
-func (r *route) cool(till time.Time) {
+// cool leaves the route alone for a while, which doubles each time it fails again.
+func (r *route) cool(now time.Time, d time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.coldTill = till
+	r.coldTill = now.Add(max(d, min(d<<min(r.failures, 10), longest)))
+	r.failures++
 }
+
+func (r *route) warm() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.failures = 0
+}
+
+// longest is the cooldown of what will not get better by itself.
+const longest = 10 * time.Minute
 
 func cooldown(e *llm.Error) time.Duration {
 	switch e.Kind {
 	case llm.ErrAuth, llm.ErrBilling, llm.ErrModelNotFound:
-		return 10 * time.Minute
+		return longest
 	case llm.ErrContentPolicy:
 		return 0
 	default:

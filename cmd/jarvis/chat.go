@@ -151,6 +151,7 @@ type follower struct {
 	state  runEvent
 	answer *markdown
 	calls  map[string]startedTool
+	model  string      // that answers in the place of the main one
 	used   int         // tools
 	quiet  *time.Timer // runs while nothing comes from the model
 }
@@ -187,6 +188,13 @@ func (f *follower) read(body io.Reader) error {
 			f.endMessage()
 			if f.say != nil {
 				f.say(d.Content)
+			}
+		case agent.ModelFallback:
+			if d.Text != f.model { // it is told again for each step
+				f.model = d.Text
+				f.rest()
+				f.printf("%s\n", muted.Render(fmt.Sprintf(tr("  The main model did not answer; now it is %s", "  O modelo principal não respondeu; agora é o %s"), printable(d.Text))))
+				f.think()
 			}
 		case agent.StreamReset:
 			if f.shown != "" {

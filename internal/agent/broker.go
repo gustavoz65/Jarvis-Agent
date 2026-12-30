@@ -14,9 +14,10 @@ const (
 	TextDelta      = "text_delta"
 	ReasoningDelta = "reasoning_delta"
 	StreamReset    = "stream_reset"
+	ModelFallback  = "model_fallback" // another model, named by the text, answers now
 )
 
-var deltaTypes = map[llm.EventKind]string{llm.EventText: TextDelta, llm.EventReasoning: ReasoningDelta, llm.EventReset: StreamReset}
+var deltaTypes = map[llm.EventKind]string{llm.EventText: TextDelta, llm.EventReasoning: ReasoningDelta, llm.EventReset: StreamReset, llm.EventFallback: ModelFallback}
 
 // Delta is a fragment of an answer in progress. It is never stored: whoever starts to listen in the
 // middle of a message reads the complete one from the durable events.
@@ -64,7 +65,7 @@ func (l *Listener) Take() []Delta {
 	var out []Delta
 	for i := 0; i < len(all); {
 		j, text := i, []byte(nil)
-		for ; j < len(all) && all[j].Type == all[i].Type; j++ {
+		for ; j < len(all) && all[j].Type == all[i].Type && (j == i || all[j].Type != ModelFallback); j++ {
 			text = append(text, all[j].Text...)
 		}
 		out = append(out, Delta{Type: all[i].Type, Text: string(text)})

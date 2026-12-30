@@ -138,6 +138,8 @@ const (
 	// EventReset tells the listener to discard what this inference streamed: the attempt failed and
 	// another one starts from zero.
 	EventReset EventKind = "reset"
+	// EventFallback tells that the preferred model did not serve and the one in Text is asked instead.
+	EventFallback EventKind = "fallback"
 )
 
 // StreamEvent is a fragment of an answer in progress.
