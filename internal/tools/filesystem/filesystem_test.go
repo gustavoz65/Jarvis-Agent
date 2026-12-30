@@ -103,6 +103,15 @@ func TestNothingLeavesTheWorkspace(t *testing.T) {
 	}
 }
 
+func TestWriteCountsLines(t *testing.T) {
+	f := open(t)
+	for content, want := range map[string]string{"": "0 lines", "a": "1 lines", "a\nb\n": "2 lines", "a\nb": "2 lines"} {
+		if out, kind := f.run("fs.write", map[string]any{"path": "lines.txt", "content": content}); kind != "" || !strings.Contains(out, want) {
+			t.Errorf("%q: %q %q, want %s", content, out, kind, want)
+		}
+	}
+}
+
 func TestReadWritePatchSearch(t *testing.T) {
 	f := open(t)
 	f.put("a.txt", "one\ntwo\nthree\n")

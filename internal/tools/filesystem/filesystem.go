@@ -464,7 +464,11 @@ func (t *write) Execute(_ context.Context, c tools.Call) (tools.Result, error) {
 	if err := t.w.save(p, []byte(a.Content), mode); err != nil {
 		return tools.Result{}, err
 	}
-	return tools.Text(fmt.Sprintf("%s %s (%d bytes, %d lines)", verb, p, len(a.Content), strings.Count(a.Content, "\n")+1)), nil
+	lines := strings.Count(a.Content, "\n")
+	if a.Content != "" && !strings.HasSuffix(a.Content, "\n") {
+		lines++
+	}
+	return tools.Text(fmt.Sprintf("%s %s (%d bytes, %d lines)", verb, p, len(a.Content), lines)), nil
 }
 
 type patch struct{ w *Workspace }
