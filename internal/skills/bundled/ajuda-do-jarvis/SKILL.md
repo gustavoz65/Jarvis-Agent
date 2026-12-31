@@ -60,7 +60,12 @@ celular. Diga isso sem rodeio.
 - **O microfone não ouve**: `jarvis setup microfone` testa. No Windows, a permissão fica em Configurações,
   Privacidade e segurança, Microfone.
 - **Perdeu memórias, ou trocou de computador**: `jarvis setup copia` traz de volta uma cópia dos últimos dias.
-- **Banco não abre em "tudo nesta máquina"**: o Docker está aberto?
+- **Banco não abre em "tudo nesta máquina"**: o Jarvis abre o Docker Desktop sozinho e espera dois minutos. Se não
+  subiu, abrir o Docker à mão e ver o que ele diz.
+- **Não vê imagens**: `jarvis setup visão`. Se o serviço está com defeito, a opção de um modelo nesta máquina funciona sem
+  ele, com o Docker.
+- **"O filtro do serviço recusou" ao criar imagem**: se recusa até pedido inofensivo, o defeito é do serviço; tentar
+  mais tarde.
 - **Agendamento não rodou**: o Jarvis estava fechado. `jarvis serve`, ou um servidor.
 - **Agendamento foi negado**: a ação pede aprovação e não havia ninguém. Responder "sempre" uma vez,
   quando a pergunta oferecer.

@@ -134,7 +134,7 @@ Com o Jarvis já configurado, `jarvis setup` testa o que está ligado e mostra u
 O que está configurado
    1 ✓ Banco de dados  nesta máquina, no Docker
    2 ✓ Modelo          NVIDIA · nvidia/nemotron-3-ultra-550b-a55b
-   3 ✓ Modelo reserva  NVIDIA · z-ai/glm-5.3-flash
+   3 ✓ Modelo reserva  NVIDIA · moonshotai/kimi-k3.1-pro
    4 ✓ Arquivos        /home/voce/jarvis
    5 ✓ Comandos        ligado, com os seus logins do git e do gh
    6 – Scripts Python  desligado
@@ -147,7 +147,20 @@ O número de uma parte muda só ela, e o resto fica como está; Enter mantém ca
 `tudo` passa por todas as perguntas, como na primeira vez. Para ir direto a uma parte: `jarvis setup voz`,
 `jarvis setup modelo`, `jarvis setup busca`. O teste da voz só consulta o serviço, sem falar, então não gasta crédito.
 
+Um teste que demora pode ser pulado com Ctrl-C. Se o Docker estiver fechado, o Jarvis abre o Docker Desktop e espera por
+ele, tanto no setup quanto ao abrir a conversa.
+
 **Modelo reserva:** se o principal falhar, ou passar 45 segundos sem dar sinal, o reserva responde e a conversa avisa.
+Na primeira vez, o setup chama vários ao mesmo tempo e sugere o que respondeu primeiro.
+
+**Ver imagens:** `jarvis setup visão` pergunta quem olha.
+
+| Quem | Para onde vai a imagem | O que pede |
+|---|---|---|
+| Um modelo do serviço que você já usa | Para o serviço, e por isso ele pede a sua permissão a cada vez | Só a chave |
+| Um modelo nesta máquina, `qwen3-vl:2b` no Ollama | Nenhum lugar | Docker, uns 6 GB de disco e 4 GB de memória livre. Sem placa de vídeo, perto de um minuto por imagem |
+
+O setup mostra uma imagem vermelha ao modelo antes de gravar. Se ele não enxerga, não fica gravado.
 
 **Cópia de segurança:** uma vez por dia, memórias, conversas, agendamentos e quadro vão para um arquivo, e ficam os dos
 últimos sete dias. `jarvis setup copia` faz uma agora, muda a pasta e traz uma de volta. Serve também para
@@ -215,7 +228,7 @@ Todas as variáveis estão em [`.env.example`](.env.example). Valor inválido im
 | Busca na web | `JARVIS_SEARCH_PROVIDER=searxng`, `brave` ou `tavily`. O `jarvis setup` sobe um SearXNG local, sem chave |
 | Navegador | `JARVIS_BROWSER_ENABLED=true`, a permissão `browser:use` e um Chromium instalado |
 | Logins no navegador | `jarvis vault add` guarda a senha cifrada. O agente preenche com a sua aprovação e nunca a vê |
-| Ver imagens | `JARVIS_VISION_MODELS=ollama:qwen3-vl:4b`, ou outro `provedor:modelo` que veja. Serve também para a foto da página no navegador |
+| Ver imagens | `jarvis setup visão`, ou `JARVIS_VISION_MODELS=ollama:qwen3-vl:4b` com qualquer `provedor:modelo` que veja. Serve também para a foto da página no navegador |
 | Criar imagens | `JARVIS_IMAGE_PROVIDER=nvidia` ou `openai`, com `JARVIS_IMAGE_MODEL` |
 | Voz | `/voz` na conversa: ele fala as respostas. A voz é escolhida no `jarvis setup`: uma do computador, ou uma da [Fish Audio](https://fish.audio) ou da [ElevenLabs](https://elevenlabs.io), que recebem o texto das respostas. Com esses serviços, uma frase repetida pode sair do disco, sem nova chamada (até 200 MB). Serve também um serviço com a API da OpenAI (`JARVIS_SPEECH_PROVIDER=openai`) |
 | Microfone | Ligado quando a voz é da ElevenLabs; senão, `jarvis setup microfone` ou `JARVIS_LISTEN_PROVIDER=openai`, com `JARVIS_LISTEN_BASE_URL` |

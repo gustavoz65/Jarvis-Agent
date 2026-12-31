@@ -23,11 +23,12 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 | Wake-on-LAN e desligamento | Nenhum computador real disponível | Um gateway na rede de casa |
 | Placa ESP32: Wi-Fi, gravação pelo USB, relé | Nenhuma placa disponível; provado no emulador | [Guia do ESP32](../ESP32.md) com uma placa |
 | Home Assistant e outros serviços MCP | Nenhum disponível aqui; provado com servidores feitos com o SDK oficial | `jarvis connection add` |
-| Brave, Tavily, imagens da NVIDIA e as vozes do macOS | Faltam chaves, ou um Mac; os testes usam servidores que imitam o formato publicado | `jarvis setup` com a chave de cada um |
+| Brave, Tavily e as vozes do macOS | Faltam chaves, ou um Mac; os testes usam servidores que imitam o formato publicado | `jarvis setup` com a chave de cada um |
+| Ver e criar imagens pela NVIDIA | Com defeito lá em dezembro de 2026: toda imagem enviada recebe `503`, e o FLUX recusa qualquer pedido com `CONTENT_FILTERED` | `jarvis setup visão` e `jarvis setup imagem` quando voltarem |
 | Microfone com a ElevenLabs | Falta a chave aqui; a captura foi provada com um microfone virtual | Tab na conversa |
 | Vozes da Fish Audio | Rede bloqueada aqui; o formato é o das bibliotecas oficiais deles | `jarvis setup` com uma chave |
 
-## Como foi verificado (29/12/2026)
+## Como foi verificado (29 a 31/12/2026)
 
 - `go vet`, `golangci-lint` e `go test -race ./...`, com PostgreSQL e Chromium reais.
 - `tests/esp32_test.go`: o firmware em um ESP32 emulado contra a API e o worker, por HTTPS.
@@ -36,6 +37,8 @@ Atualizado a cada fase. O detalhe por componente está em [FEATURE_PARITY.md](FE
 - Clima: o Open-Meteo real, para Cuiabá (`JARVIS_LIVE_TEST=1 go test -run Live ./internal/weather`).
 - `internal/tools/screen`: Bloco de Notas e uma janela com botões, campos, menu e diálogo, em um Windows real no CI.
 - Modelo local: `ollama pull` do registro oficial, no container que o setup cria, e conversa com um modelo pequeno.
+- Visão local (31/12/2026): `qwen3-vl:2b-instruct` pelo setup, em 4 núcleos sem placa de vídeo, leu o texto de uma foto de
+  tela em 49 segundos, com 4 GB de memória.
 - Conexões MCP por HTTP, por programa local e com login OAuth, contra servidores feitos com o SDK oficial.
 - `tests/e2e_test.go`: os binários do servidor e do gateway juntos, do banco vazio até a lâmpada acesa, incluindo recusa e
   aprovação pelo chat, encerramento limpo e worker morto com `kill -9` no meio de um run.
