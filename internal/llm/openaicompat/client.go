@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -337,12 +338,16 @@ func (c *Client) classifyStatus(resp *http.Response) error {
 	return c.classifyBody(resp.StatusCode, message, retryAfter(resp.Header, time.Now()))
 }
 
+// account is how NVIDIA names the account of the key.
+var account = regexp.MustCompile(`for account '[^']*'`)
+
 var overflowHints = []string{"context length", "context_length", "maximum context", "context window", "too many tokens", "prompt is too long", "maximum input"}
 
 func (c *Client) classifyBody(status int, message string, after time.Duration) error {
 	if len(message) > 500 {
 		message = strings.ToValidUTF8(message[:500], "") + "…"
 	}
+	message = account.ReplaceAllString(message, "for your account") // it goes to logs and screens
 	e := &llm.Error{Provider: c.Name(), Status: status, Message: message, RetryAfter: after}
 	low := strings.ToLower(message)
 	switch {

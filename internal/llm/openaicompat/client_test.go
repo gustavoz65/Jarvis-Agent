@@ -156,6 +156,17 @@ func TestFailuresAreClassified(t *testing.T) {
 }
 
 // The first sign has a limit of its own, which does not count for the rest of the answer.
+// What a service says of the account of the key does not go to logs nor to the screen.
+func TestTheAccountIsNotRepeated(t *testing.T) {
+	_, err := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"detail":"Function 'f': Not found for account 'the-account'"}`)
+	}).Complete(t.Context(), llm.Request{}, nil)
+	if err == nil || strings.Contains(err.Error(), "the-account") || !strings.Contains(err.Error(), "Not found for your account") {
+		t.Errorf("%v", err)
+	}
+}
+
 func TestTheFirstSignHasItsOwnLimit(t *testing.T) {
 	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Stuck") != "" {
