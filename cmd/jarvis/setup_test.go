@@ -87,7 +87,7 @@ func TestSetupOfTheModel(t *testing.T) {
 // The reserve is another model, that answered. It goes when it becomes the main one, or when the service changes.
 func TestSetupOfTheReserve(t *testing.T) {
 	const main, first, second = "some/model", "z-ai/glm-5.3-flash", "nvidia/nemotron-3-ultra-550b-a55b"
-	address, asked := models(t, first)
+	address, _ := models(t, first)
 	stored := func(more ...string) map[string]string {
 		set := map[string]string{"DATABASE_URL": "elsewhere", "NVIDIA_BASE_URL": address, "NVIDIA_API_KEY": "k", "JARVIS_LLM_PROVIDER": "nvidia", "JARVIS_LLM_MODEL": main}
 		for i := 0; i < len(more); i += 2 {
@@ -113,6 +113,9 @@ func TestSetupOfTheReserve(t *testing.T) {
 		"of this machine, refused": {stored("JARVIS_LLM_PROVIDER", "ollama"), []string{""}, "", nil},
 		"of this machine":          {stored("JARVIS_LLM_PROVIDER", "ollama"), []string{"y", "", "mine"}, "nvidia:mine", append([]string{"mine"}, others...)},
 	} {
+		// One service for each case: what lost the race may still arrive after it.
+		address, asked := models(t, first)
+		tc.set["NVIDIA_BASE_URL"] = address
 		w, out := answering(tc.set, tc.answers...)
 		if err := w.reserve(t.Context()); err != nil {
 			t.Fatalf("%s: %v\n%s", name, err, out)
