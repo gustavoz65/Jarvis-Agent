@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,19 @@ func localConfig(env environment) (config.Config, error) {
 	})
 }
 
+// splitContainers separates the containers without which there is no conversation from those of a tool,
+// which nobody should wait for.
+func splitContainers(names, provider string) (needed, others []string) {
+	for name := range strings.FieldsFuncSeq(names, func(r rune) bool { return r == ',' }) {
+		if name == databaseContainer || name == modelContainer && provider == "ollama" {
+			needed = append(needed, name)
+		} else {
+			others = append(others, name)
+		}
+	}
+	return needed, others
+}
+
 // startLocal runs the whole agent in this process, on a port that only this machine reaches, and
 // returns a client for it. The token lives as long as the process.
 func startLocal(ctx context.Context, env environment) (*remote, error) {
@@ -46,12 +60,17 @@ func startLocal(ctx context.Context, env environment) (*remote, error) {
 	if err != nil {
 		return nil, err
 	}
-	if names, _ := env.lookup("JARVIS_CONTAINERS"); names != "" {
-		// Without the search, the rest works; its tool will say what is wrong.
-		if err := startContainers(ctx, strings.Split(names, ",")); err != nil && names != searchContainer {
+	names, _ := env.lookup("JARVIS_CONTAINERS")
+	needed, others := splitContainers(names, cfg.LLM.Primary.Provider)
+	if len(needed) > 0 {
+		if err := startContainers(ctx, needed, func() {
+			if env.waits != nil {
+				env.waits(tr("Opening Docker", "Abrindo o Docker"))
+			}
+		}); err != nil {
 			return nil, err
 		}
-		if strings.Contains(names, databaseContainer) {
+		if slices.Contains(needed, databaseContainer) {
 			if err := waitDatabase(ctx, cfg.Database.URL.Reveal()); err != nil {
 				return nil, fmt.Errorf(tr("the database did not answer for a minute; `docker logs %s` may say why: %w",
 					"o banco de dados não respondeu em um minuto; `docker logs %s` pode dizer o motivo: %w"), databaseContainer, err)
@@ -71,6 +90,13 @@ func startLocal(ctx context.Context, env environment) (*remote, error) {
 		return nil, err
 	}
 	logger := observability.NewLogger(log, cfg.LogLevel)
+	if len(others) > 0 {
+		go func() {
+			if err := startContainers(ctx, others, func() {}); err != nil && ctx.Err() == nil {
+				logger.Warn("some containers did not start; their tools will fail", "containers", others, "err", err)
+			}
+		}()
+	}
 	a, err := app.New(ctx, cfg, logger)
 	if err != nil {
 		return nil, errors.Join(err, log.Close())

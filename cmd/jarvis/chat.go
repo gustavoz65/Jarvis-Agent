@@ -343,6 +343,7 @@ func chat(ctx context.Context, env environment, args []string) error {
 	}
 	opened := c.open(*message == "")
 	defer opened()
+	env.waits = c.relabel
 	r, err := reach(ctx, env)
 	if err != nil {
 		return err

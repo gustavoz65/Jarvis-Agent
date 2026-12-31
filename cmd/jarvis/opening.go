@@ -90,7 +90,7 @@ func (c *chatter) open(whole bool) func() {
 		c.talk.locked(func() {
 			c.talk.splash = func(width, height int) []string {
 				return banner(float64(c.frame)*turnsEach, width, height, func(int) []string {
-					return []string{muted.Render(tr("waking up…", "acordando…"))}
+					return []string{muted.Render(strings.ToLower(c.label[:1]) + c.label[1:] + "…")}
 				})
 			}
 		})

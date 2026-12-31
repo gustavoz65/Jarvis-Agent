@@ -29,6 +29,7 @@ type environment struct {
 	out, err io.Writer
 	lookup   func(string) (string, bool)
 	settings *settings
+	waits    func(what string) // tells the user what takes long; nil when nobody looks
 }
 
 // has tells whether any of the settings has a value.
@@ -82,7 +83,7 @@ func main() {
 		}
 	}
 	if err == nil {
-		err = dispatch(ctx, environment{os.Stdin, os.Stdout, os.Stderr, stored.lookup, stored}, os.Args[1:])
+		err = dispatch(ctx, environment{in: os.Stdin, out: os.Stdout, err: os.Stderr, lookup: stored.lookup, settings: stored}, os.Args[1:])
 	}
 	if err != nil && !errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, "jarvis:", err)
