@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/gustavoz65/jarvis-agent/internal/tools"
+	"github.com/gustavoz65/jarvis-agent/internal/weather"
 )
 
 // argumentHint is the argument that says most about a call, on one line.
@@ -124,6 +126,11 @@ func outcome(tool string, d runEvent) []string {
 			d.Lines--
 		}
 	}
+	if tool == "weather.now" {
+		if line := forecast(text); line != "" {
+			return []string{muted.Render(line)}
+		}
+	}
 	if strings.HasPrefix(text, "{") {
 		return summary(text)
 	}
@@ -144,6 +151,30 @@ func outcome(tool string, d runEvent) []string {
 	return lines
 }
 
+// forecast is the weather in a line, or nothing when the result came cut.
+func forecast(text string) string {
+	var r weather.Report
+	if json.Unmarshal([]byte(text), &r) != nil || len(r.Days) == 0 {
+		return ""
+	}
+	en, pt := weather.Sky(r.Now.Code)
+	today := r.Days[0]
+	return fmt.Sprintf(tr("%.0f °C, %s · today %.0f to %.0f °C, %.0f%% chance of rain", "%.0f °C, %s · hoje de %.0f a %.0f °C, %.0f%% de chance de chuva"),
+		r.Now.Temperature, tr(en, pt), today.Min, today.Max, today.RainChance)
+}
+
+// fieldWords are the Portuguese words for the fields that results have.
+var fieldWords = map[string]string{
+	"answers": "respostas", "bytes": "bytes", "card": "cartão", "command": "comando", "connection": "conexão", "conversations": "conversas", "created_at": "criado em",
+	"description": "descrição", "detail": "detalhe", "device": "aparelho", "devices": "aparelhos", "enabled": "ligado", "exit_code": "código de saída", "from": "de",
+	"height": "altura", "items": "itens", "last_run_at": "última vez", "memories": "memórias", "name": "nome", "next_run_at": "próxima vez", "observed_state": "estado",
+	"output": "saída", "path": "arquivo", "processes": "processos", "prompt": "pedido", "reports": "relatórios", "saved": "gravadas", "schedule": "quando",
+	"started": "início", "status": "situação", "stopped": "fim", "timezone": "fuso", "title": "título", "tool": "ferramenta", "tools": "ferramentas",
+	"version": "versão", "width": "largura",
+}
+
+func fieldName(name string) string { return tr(name, cmp.Or(fieldWords[name], name)) }
+
 // summary tells the simple values of a JSON object, and how long its lists are.
 func summary(text string) []string {
 	var fields map[string]json.RawMessage
@@ -161,12 +192,19 @@ func summary(text string) []string {
 		var value any
 		switch {
 		case json.Unmarshal(fields[k], &list) == nil && list != nil:
-			parts = append(parts, fmt.Sprintf("%s: %d", k, len(list)))
+			parts = append(parts, fmt.Sprintf("%s: %d", fieldName(k), len(list)))
 		case json.Unmarshal(fields[k], &value) == nil:
 			switch v := value.(type) {
 			case string, float64, bool:
-				if one := strings.Join(strings.Fields(fmt.Sprint(v)), " "); one != "" && k != "note" {
-					parts = append(parts, k+": "+one)
+				one := strings.Join(strings.Fields(fmt.Sprint(v)), " ")
+				switch v {
+				case true:
+					one = tr("yes", "sim")
+				case false:
+					one = tr("no", "não")
+				}
+				if one != "" && k != "note" && k != "id" {
+					parts = append(parts, fieldName(k)+": "+one)
 				}
 			}
 		}

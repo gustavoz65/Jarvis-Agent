@@ -309,6 +309,8 @@ func TestOutcome(t *testing.T) {
 		"many lines":        {"fs.list", runEvent{Result: "1\n2\n3\n4\n5\n6", Lines: 9}, "1|2|3|4|… 5 more lines"},
 		"a refusal":         {"fs.read", runEvent{ErrorKind: "failed", Result: `{"error":"the file does not exist","kind":"failed"}`}, "the file does not exist"},
 		"an object":         {"device.list", runEvent{Result: `{"devices":[1,2],"home":"on"}`}, "devices: 2 · home: on"},
+		"yes and no":        {"schedule.list", runEvent{Result: `{"enabled":true,"done":false,"id":"0b"}`}, "done: no · enabled: yes"},
+		"the weather":       {"weather.now", runEvent{Result: `{"place":"Cuiabá","now":{"temperature_c":26.2,"code":0},"days":[{"min_c":24.6,"max_c":36.1,"rain_chance_percent":75}]}`}, "26 °C, clear sky · today 25 to 36 °C, 75% chance of rain"},
 		"a cut object":      {"device.list", runEvent{Result: `{"devices":[1,2],"ho`}, ""},
 		"control sequences": {"fs.list", runEvent{Result: "a\x1b[2Jb", Lines: 1}, "a\uFFFD[2Jb"},
 	} {
