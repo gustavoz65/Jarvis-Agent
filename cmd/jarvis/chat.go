@@ -871,6 +871,8 @@ func modelProblem(kind llm.ErrorKind, detail string) error {
 	case llm.ErrAuth:
 		text = tr("The service refused the key, or it gives no access to this model. Change them with `jarvis setup`.",
 			"O serviço não aceitou a chave, ou ela não dá acesso a este modelo. Troque no `jarvis setup`.")
+	case llm.ErrContentPolicy:
+		text = tr("The filter of the service refused what was asked.", "O filtro do serviço recusou o pedido.")
 	case llm.ErrBilling:
 		text = tr("There is no credit left at the service of the model.", "Acabou o crédito no serviço do modelo.")
 	case llm.ErrModelNotFound:

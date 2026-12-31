@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 	"github.com/gustavoz65/jarvis-agent/internal/llm/openaicompat"
 )
 
@@ -33,7 +34,7 @@ func TestPainter(t *testing.T) {
 	if got, err := p.Paint(t.Context(), "good", "wide"); err != nil || string(got) != "abc" {
 		t.Errorf("%q %v", got, err)
 	}
-	if _, err := p.Paint(t.Context(), "bad", "wide"); err == nil || !strings.Contains(err.Error(), "CONTENT_FILTERED") {
+	if _, err := p.Paint(t.Context(), "bad", "wide"); llm.KindOf(err) != llm.ErrContentPolicy || !strings.Contains(err.Error(), "CONTENT_FILTERED") {
 		t.Errorf("a filtered picture: %v", err)
 	}
 }

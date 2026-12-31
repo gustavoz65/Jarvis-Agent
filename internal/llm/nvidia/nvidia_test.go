@@ -44,7 +44,7 @@ func TestAdjust(t *testing.T) {
 	if b.Effort != "high" || b.MaxTokens != defaultMaxTokens || b.Messages[0].Name != "" {
 		t.Errorf("body = %+v", b)
 	}
-	for model, want := range map[string]string{"moonshotai/kimi-k3.1-pro": "low <nil>", "nvidia/nemotron-3-ultra-550b-a55b": " false", "z-ai/glm-5.3-flash": " false", "other/model": " <nil>"} {
+	for model, want := range map[string]string{"moonshotai/kimi-k3.1-pro": "low <nil>", "nvidia/nemotron-3-ultra-550b-a55b": " false", "z-ai/glm-5.3-flash": " false", "qwen/qwen4-35b-a3b": " false", "other/model": " <nil>"} {
 		b := openaicompat.Body{Model: model, Effort: "none"}
 		adjust(llm.Request{}, &b)
 		if got := fmt.Sprint(b.Effort, " ", b.Template["enable_thinking"]); got != want {

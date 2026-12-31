@@ -32,7 +32,7 @@ func adjust(_ llm.Request, b *openaicompat.Body) {
 		adjustKimi(b)
 	} else if b.Effort == string(llm.EffortNone) {
 		b.Effort = ""
-		if strings.HasPrefix(b.Model, "nvidia/nemotron-3") || strings.HasPrefix(b.Model, "z-ai/glm") {
+		if strings.HasPrefix(b.Model, "nvidia/nemotron-3") || strings.HasPrefix(b.Model, "z-ai/glm") || strings.HasPrefix(b.Model, "qwen/") {
 			b.Template = map[string]any{"enable_thinking": false}
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/gustavoz65/jarvis-agent/internal/llm"
 	"github.com/gustavoz65/jarvis-agent/internal/llm/openaicompat"
 )
 
@@ -41,7 +42,7 @@ func (p *Painter) Paint(ctx context.Context, prompt, shape string) ([]byte, erro
 		return nil, errors.New("the answer has no picture")
 	}
 	if a := out.Artifacts[0]; a.Finish != "" && a.Finish != "SUCCESS" {
-		return nil, fmt.Errorf("the service refused the picture: %.100s", a.Finish) // CONTENT_FILTERED
+		return nil, &llm.Error{Provider: "nvidia", Kind: llm.ErrContentPolicy, Message: fmt.Sprintf("the filter of the service refused this picture (%.100s); it sometimes refuses harmless ones", a.Finish)} // CONTENT_FILTERED
 	}
 	return base64.StdEncoding.DecodeString(out.Artifacts[0].Base64)
 }
