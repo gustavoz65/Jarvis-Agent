@@ -17,7 +17,7 @@ const reserveSetting = "JARVIS_LLM_FALLBACKS"
 func noName() string { return tr("none", "nenhum") }
 
 func isNoName(answer string) bool {
-	return slices.Contains([]string{"", "none", "nenhum"}, strings.ToLower(answer))
+	return slices.Contains([]string{"", "none", "nenhum", "nenhuma", "n", "no", "nao", "não"}, strings.ToLower(answer))
 }
 
 func (w *wizard) reserveNow() (string, bool) {
@@ -84,9 +84,21 @@ func (w *wizard) reserve(ctx context.Context) error {
 	}
 	var suggestions []string
 	if provider == "nvidia" {
-		suggestions = []string{"z-ai/glm-5.3-flash", "nvidia/nemotron-3-ultra-550b-a55b", "moonshotai/kimi-k3.1-pro"}
+		suggestions = slices.DeleteFunc([]string{"z-ai/glm-5.3-flash", "qwen/qwen4-35b-a3b", "nvidia/nemotron-3-ultra-550b-a55b", "moonshotai/kimi-k3.1-pro"}, func(n string) bool { return n == main })
 	}
-	failed := []string{main}
+	works, failed := "", []string{main}
+	if stored == "" && len(suggestions) > 0 {
+		name, _, err := w.fastest(ctx, tr("looking for the one that answers first", "procurando o que responde primeiro"), reserveSetting, provider, suggestions,
+			func(ctx context.Context, c config.Config) (string, error) {
+				return "", app.CheckModel(ctx, c.LLM, c.LLM.Fallbacks[0])
+			})
+		if err == nil {
+			w.say(tr("%s answered first.", "O %s respondeu primeiro."), name)
+		} else if err = w.passed(ctx, err); err != nil {
+			return err
+		}
+		stored, works, suggestions = name, name, nil // the others were tried
+	}
 	for {
 		name, err := w.text(ctx, tr("Reserve model, `none` for none:", "Modelo reserva, `nenhum` para nenhum:"), or(suggested(stored, suggestions, failed), noName()))
 		if err != nil {
@@ -100,14 +112,22 @@ func (w *wizard) reserve(ctx context.Context) error {
 			continue
 		}
 		w.set[reserveSetting] = provider + ":" + name
-		if err = w.testModel(ctx, true); err == nil || errors.Is(err, errSkipped) {
+		if name == works {
 			return nil
 		}
-		w.failed(explained(err))
+		question := tr("Try another model?", "Tentar outro modelo?")
+		if err = w.testModel(ctx, true); err == nil {
+			return nil
+		} else if errors.Is(err, errSkipped) {
+			question = tr("A reserve that takes long is of little help. Choose another?", "Uma reserva que demora ajuda pouco. Escolher outra?")
+		} else {
+			delete(w.set, reserveSetting) // it would fail together with the main one
+			w.failed(explained(err))
+		}
 		if llm.KindOf(err) != llm.ErrAuth { // that is about the key
 			failed = append(failed, name)
 		}
-		if again, askErr := w.yes(ctx, tr("Try another model?", "Tentar outro modelo?"), true); askErr != nil || !again {
+		if again, askErr := w.yes(ctx, question, true); askErr != nil || !again {
 			return askErr
 		}
 	}

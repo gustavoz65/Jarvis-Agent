@@ -26,7 +26,8 @@ func (w *wizard) media(ctx context.Context) error {
 		return err
 	}
 	if !yes {
-		for _, name := range []string{"JARVIS_VISION_MODELS", "JARVIS_IMAGE_PROVIDER", "JARVIS_IMAGE_MODEL", "JARVIS_SPEECH_PROVIDER", "JARVIS_SPEECH_VOICE", "JARVIS_SPEECH_API_KEY", keepSetting, speakSetting, speakAllSetting} {
+		w.closeEyes()
+		for _, name := range []string{"JARVIS_IMAGE_PROVIDER", "JARVIS_IMAGE_MODEL", "JARVIS_SPEECH_PROVIDER", "JARVIS_SPEECH_VOICE", "JARVIS_SPEECH_API_KEY", keepSetting, speakSetting, speakAllSetting} {
 			delete(w.set, name)
 		}
 		return nil
@@ -44,7 +45,19 @@ func (w *wizard) media(ctx context.Context) error {
 
 func (w *wizard) painter(ctx context.Context) error {
 	return w.ability(ctx, tr("May it make pictures, with the FLUX model of NVIDIA?", "Ele pode criar imagens, com o modelo FLUX da NVIDIA?"), tr("making a picture", "criando uma imagem"),
-		map[string]string{"JARVIS_IMAGE_PROVIDER": "nvidia", "JARVIS_IMAGE_MODEL": "black-forest-labs/flux.2-klein-4b"}, app.CheckPainter)
+		map[string]string{"JARVIS_IMAGE_PROVIDER": "nvidia", "JARVIS_IMAGE_MODEL": "black-forest-labs/flux.2-klein-4b"}, tryPainter)
+}
+
+// theirs is a failure of the service, that nothing on this side changes.
+type theirs struct{ error }
+
+// tryPainter asks for a picture that nobody has a reason to refuse.
+func tryPainter(ctx context.Context, c config.Config) error {
+	err := app.CheckPainter(ctx, c)
+	if llm.KindOf(err) == llm.ErrContentPolicy {
+		return theirs{errors.New(tr("the filter of the service refused even an apple on a table. The defect is there, not in your key", "o filtro do serviço recusou até o desenho de uma maçã na mesa. O defeito é de lá, não da sua chave"))}
+	}
+	return err
 }
 
 // speech picks who speaks the answers.
@@ -130,8 +143,8 @@ func voiceServices() []voiceService {
 			regexp.MustCompile(`\b[0-9a-f]{32}\b`), 32,
 			tr("Anybody can publish a voice there, also a copy of somebody else's.", "Qualquer um pode publicar uma voz lá, até a cópia da voz de outra pessoa.")},
 		{"elevenlabs", "ElevenLabs",
-			tr("At https://elevenlabs.io, open \"MCP and API\" at the bottom of the menu and create a key that may use Text to Speech and read Voices. The id of a voice is in its menu, under Voices.",
-				"Em https://elevenlabs.io, abra \"MCP and API\" no fim do menu e crie uma chave que possa usar Text to Speech e ler Voices. O código de uma voz fica no menu dela, em Voices."),
+			tr("At https://elevenlabs.io, open \"MCP and API\" at the bottom of the menu and create a key that may use Text to Speech and Speech to Text, and read Voices. The id of a voice is in its menu, under Voices.",
+				"Em https://elevenlabs.io, abra \"MCP and API\" no fim do menu e crie uma chave que possa usar Text to Speech e Speech to Text, e ler Voices. O código de uma voz fica no menu dela, em Voices."),
 			regexp.MustCompile(`\b[0-9A-Za-z]{20}\b`), 20,
 			tr("A voice there may be a copy of somebody's.", "Uma voz de lá pode ser a cópia da voz de alguém.")},
 	}
@@ -215,6 +228,9 @@ func (w *wizard) libraryVoice(ctx context.Context, s voiceService, voice string)
 		w.set[keepSetting] = "200"
 	}
 	w.set["JARVIS_SPEECH_PROVIDER"], w.set["JARVIS_SPEECH_VOICE"], w.set[speakSetting] = s.provider, voice, "true"
+	if s.provider == "elevenlabs" && w.set[listenSetting] == "" {
+		w.say("%s", tr("The microphone is on too, with the same key: in the conversation, press Tab and speak. `jarvis setup microphone` tests it.", "O microfone também fica ligado, com a mesma chave: na conversa, aperte Tab e fale. `jarvis setup microfone` testa."))
+	}
 	return nil
 }
 
@@ -353,12 +369,19 @@ func (w *wizard) ability(ctx context.Context, question, doing string, values map
 			w.set[name] = v
 		}
 	}
-	if err = w.try(ctx, doing, check); err == nil {
+	err = w.try(ctx, doing, check)
+	if err == nil {
 		w.say("%s", tr("It works.", "Funciona."))
 		return nil
 	}
-	w.failed(explained(err))
-	keep, err := w.yes(ctx, tr("Leave it on anyway?", "Deixar ligado mesmo assim?"), false)
+	question, theirs := tr("Leave it on anyway?", "Deixar ligado mesmo assim?"), passes(err) || errors.As(err, new(theirs)) || errors.Is(err, errSkipped)
+	if theirs {
+		question = tr("Leave it on? It works when the service does.", "Deixar ligado? Ele funciona quando o serviço voltar.")
+	}
+	if err := w.passed(ctx, err); err != nil {
+		return err
+	}
+	keep, err := w.yes(ctx, question, theirs)
 	if !keep {
 		for name := range values {
 			delete(w.set, name)
@@ -372,58 +395,9 @@ func (w *wizard) try(ctx context.Context, doing string, check func(context.Conte
 	if err != nil {
 		return err
 	}
-	w.busy(doing)
-	defer w.rest()
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	return check(ctx, cfg)
-}
-
-// seers are models that see pictures. NVIDIA does not give every account the same ones, and turns them off
-// with time.
-var seers = map[string][]string{
-	"nvidia": {"nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "google/gemma-3-12b-it"},
-	"ollama": {"qwen3-vl:4b"},
-}
-
-func (w *wizard) vision(ctx context.Context) error {
-	provider := w.set["JARVIS_LLM_PROVIDER"]
-	stored := ""
-	if p, m, _ := strings.Cut(w.set["JARVIS_VISION_MODELS"], ":"); p == provider {
-		stored = m
-	}
-	var failed []string
-	if provider != "ollama" {
-		w.say("%s", tr("The pictures go to the service of the model as they are, so it asks you each time.", "As imagens vão para o serviço do modelo como estão, então ele pede a sua permissão a cada vez."))
-	}
-	for {
-		name, err := w.text(ctx, tr("Model that sees pictures, `none` for none:", "Modelo que vê imagens, `nenhum` para nenhum:"), or(suggested(stored, seers[provider], failed), noName()))
-		if err != nil {
-			return err
-		}
-		if delete(w.set, "JARVIS_VISION_MODELS"); isNoName(name) {
-			return nil
-		}
-		w.set["JARVIS_VISION_MODELS"] = fmt.Sprintf("%s:%s", provider, name)
-		if strings.Contains(w.set["JARVIS_CONTAINERS"], modelContainer) {
-			err = pullModel(ctx, name, w.interactive())
-		}
-		answer := ""
-		if err == nil {
-			err = w.try(ctx, tr("showing it a red picture", "mostrando uma imagem vermelha"), func(ctx context.Context, c config.Config) (err error) {
-				answer, err = app.CheckVision(ctx, c)
-				return err
-			})
-		}
-		if err == nil {
-			w.say(tr("It looked at a red picture and said: %s", "Ele olhou uma imagem vermelha e disse: %s"), printable(answer))
-			return nil
-		}
-		w.failed(explained(err))
-		failed = append(failed, name)
-		again, askErr := w.yes(ctx, tr("Try another model?", "Tentar outro modelo?"), true)
-		if askErr != nil || !again {
-			return askErr
-		}
-	}
+	return w.watch(ctx, doing, stillWaiting(), func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		defer cancel()
+		return late(check(ctx, cfg))
+	})
 }

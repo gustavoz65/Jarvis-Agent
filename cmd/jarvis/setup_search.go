@@ -58,7 +58,7 @@ func (w *wizard) search(ctx context.Context) error {
 }
 
 func (w *wizard) localSearch(ctx context.Context) error {
-	if err := dockerReady(ctx); err != nil {
+	if err := w.docker(ctx); err != nil {
 		return err
 	}
 	if err := download(ctx, searchImage, w.interactive()); err != nil {
@@ -69,7 +69,7 @@ func (w *wizard) localSearch(ctx context.Context) error {
 	address, err := ensureSearch(ctx)
 	if err == nil {
 		w.set["JARVIS_SEARCH_URL"] = address
-		w.set["JARVIS_CONTAINERS"] = strings.Trim(w.set["JARVIS_CONTAINERS"]+","+searchContainer, ",")
+		w.useContainer(searchContainer)
 	}
 	return err
 }
@@ -88,6 +88,12 @@ func findSomething(ctx context.Context, value func(string) string) error {
 		_, err = s.Find(ctx, "golang", 3)
 	}
 	return err
+}
+
+// useContainer starts a container with Jarvis.
+func (w *wizard) useContainer(name string) {
+	w.forgetContainer(name)
+	w.set["JARVIS_CONTAINERS"] = strings.Trim(w.set["JARVIS_CONTAINERS"]+","+name, ",")
 }
 
 // forgetContainer stops starting a container with Jarvis. The container and its data stay.

@@ -150,7 +150,7 @@ func (w *wizard) start(ctx context.Context) (func(context.Context) error, error)
 		case "3":
 			return w.server, nil
 		}
-		if err = dockerReady(ctx); err == nil {
+		if err = w.docker(ctx); err == nil {
 			return w.allLocal, nil
 		}
 		w.failed(err)
@@ -177,12 +177,13 @@ func (w *wizard) choose(ctx context.Context, question, def string, options ...st
 	}
 }
 
+// text asks for some words. A yes accepts what is in brackets, as Enter does.
 func (w *wizard) text(ctx context.Context, question, def string) (string, error) {
 	if def != "" {
 		question += " [" + def + "]"
 	}
 	a, err := w.ask(ctx, question+" ")
-	if a == "" {
+	if a == "" || def != "" && isYes(a) {
 		a = def
 	}
 	return a, err
@@ -286,13 +287,18 @@ func (w *wizard) modelAgain(ctx context.Context) error {
 	if !w.keepsData() {
 		return w.model(ctx)
 	}
-	w.forgetContainer(modelContainer)
+	if !strings.HasPrefix(w.set[visionSetting], "ollama:") {
+		w.forgetContainer(modelContainer)
+	}
 	return w.localModel(ctx)
 }
 
 // keepsData tells that the database is in a container of this machine.
-func (w *wizard) keepsData() bool {
-	return strings.Contains(w.set["JARVIS_CONTAINERS"], databaseContainer)
+func (w *wizard) keepsData() bool { return w.starts(databaseContainer) }
+
+// starts tells that a container starts with Jarvis.
+func (w *wizard) starts(container string) bool {
+	return slices.Contains(strings.Split(w.set["JARVIS_CONTAINERS"], ","), container)
 }
 
 func (w *wizard) database(ctx context.Context) error {
@@ -370,7 +376,7 @@ func (w *wizard) localModel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	w.set["JARVIS_CONTAINERS"] += "," + modelContainer
+	w.useContainer(modelContainer)
 	w.set["JARVIS_LLM_PROVIDER"], w.set["OLLAMA_BASE_URL"] = "ollama", address
 	w.set["JARVIS_LLM_CONTEXT_WINDOW"], w.set["JARVIS_LLM_MAX_OUTPUT_TOKENS"] = strconv.Itoa(localWindow), "8192"
 	for {
@@ -394,6 +400,36 @@ func (w *wizard) localModel(ctx context.Context) error {
 // errSkipped tells that the user did not wait for the end of the test.
 var errSkipped = errors.New("skipped")
 
+// watch does something that may take long, and that Ctrl-C skips.
+func (w *wizard) watch(ctx context.Context, doing, slowly string, do func(context.Context) error) error {
+	watched, skip := context.WithCancel(ctx)
+	defer skip()
+	w.skip.Store(&skip)
+	defer w.skip.Store(nil)
+	w.busy(doing)
+	slow := time.AfterFunc(8*time.Second, func() { w.relabel(slowly) })
+	err := do(watched)
+	slow.Stop()
+	w.rest()
+	if watched.Err() != nil && ctx.Err() == nil {
+		return errSkipped
+	}
+	return err
+}
+
+// docker makes Docker ready to be used.
+func (w *wizard) docker(ctx context.Context) error {
+	err := w.watch(ctx, tr("looking for Docker", "procurando o Docker"), tr("waiting for Docker. Ctrl-C gives up", "esperando o Docker. Ctrl-C desiste"), func(ctx context.Context) error {
+		return wakeDocker(ctx, func() {
+			w.say("%s", tr("Docker is closed. I am opening it; it may take two minutes.", "O Docker está fechado. Estou abrindo; pode levar dois minutos."))
+		})
+	})
+	if errors.Is(err, errSkipped) {
+		return asleep{err}
+	}
+	return err
+}
+
 // testModel sends one short message with the answers so far.
 func (w *wizard) testModel(ctx context.Context, reserve bool) error {
 	cfg, err := localConfig(environment{lookup: w.lookup})
@@ -404,22 +440,13 @@ func (w *wizard) testModel(ctx context.Context, reserve bool) error {
 	if reserve {
 		route = cfg.LLM.Fallbacks[0]
 	}
-	test, skip := context.WithCancel(ctx)
-	defer skip()
-	w.skip.Store(&skip)
-	defer w.skip.Store(nil)
-	w.busy(tr("waiting for the model", "esperando o modelo"))
-	slow := time.AfterFunc(8*time.Second, func() {
-		w.relabel(tr("still waiting: a big model may take a minute to start. Ctrl-C skips the test", "ainda esperando: um modelo grande pode levar um minuto para começar. Ctrl-C pula o teste"))
-	})
-	err = app.CheckModel(test, cfg.LLM, route)
-	slow.Stop()
-	w.rest()
-	if test.Err() != nil && ctx.Err() == nil {
+	err = w.watch(ctx, tr("waiting for the model", "esperando o modelo"),
+		tr("still waiting: a big model may take a minute to start. Ctrl-C skips the test", "ainda esperando: um modelo grande pode levar um minuto para começar. Ctrl-C pula o teste"),
+		func(ctx context.Context) error { return app.CheckModel(ctx, cfg.LLM, route) })
+	switch {
+	case errors.Is(err, errSkipped):
 		w.say("%s", tr("Test skipped.", "Teste pulado."))
-		return errSkipped
-	}
-	if err == nil {
+	case err == nil:
 		w.say("%s", tr("The model answered.", "O modelo respondeu."))
 	}
 	return err
@@ -427,10 +454,15 @@ func (w *wizard) testModel(ctx context.Context, reserve bool) error {
 
 // explained says what the failure of a model means.
 func explained(err error) error {
-	if kind := llm.KindOf(err); kind != "" {
-		return modelProblem(kind, err.Error())
+	var e *llm.Error
+	if !errors.As(err, &e) {
+		return err
 	}
-	return err
+	detail := e.Message
+	if e.Status != 0 {
+		detail = strings.TrimSuffix(fmt.Sprintf("HTTP %d: %s", e.Status, e.Message), ": ")
+	}
+	return modelProblem(e.Kind, detail)
 }
 
 // suggested is the stored model, or the first suggestion that did not fail yet. It is empty when there is
@@ -474,7 +506,7 @@ func (w *wizard) model(ctx context.Context) error {
 		switch choice {
 		case "1":
 			w.set["JARVIS_LLM_PROVIDER"] = "nvidia"
-			suggestions = []string{"moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b", "z-ai/glm-5.3-flash"}
+			suggestions = []string{"nvidia/nemotron-3-ultra-550b-a55b", "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash"}
 			w.say("%s", tr("Every model of build.nvidia.com/models works here by its name. The big ones think longer; the flash ones answer sooner.", "Qualquer modelo de build.nvidia.com/models serve, pelo nome. Os grandes pensam mais; os flash respondem antes."))
 			err = w.credential(ctx, "NVIDIA_API_KEY", tr("Key:", "Chave:"))
 		case "2":
@@ -552,14 +584,17 @@ func (w *wizard) folder(ctx context.Context) error {
 		return err
 	}
 	delete(w.set, "JARVIS_WORKSPACE")
-	if dir == "none" || dir == "nenhuma" {
+	if isNoName(dir) {
 		w.set["JARVIS_TERMINAL_ENABLED"], w.set["JARVIS_TERMINAL_LOGINS"] = "false", "false"
 		return nil
 	}
+	typed := dir
 	if dir, err = filepath.Abs(expandHome(dir)); err == nil {
 		err = os.MkdirAll(dir, 0o750)
 	}
-	w.set["JARVIS_WORKSPACE"] = dir
+	if w.set["JARVIS_WORKSPACE"] = dir; dir != typed {
+		w.say(tr("The folder is %s.", "A pasta é %s."), printable(dir))
+	}
 	return err
 }
 
@@ -657,7 +692,7 @@ func (w *wizard) identify(ctx context.Context, again bool) error {
 		if len(users) == 0 {
 			name := ""
 			if u, err := user.Current(); err == nil {
-				name = u.Username
+				name = u.Username[strings.LastIndex(u.Username, `\`)+1:] // Windows puts the computer before it
 			}
 			if name, err = w.text(ctx, tr("\nWhat is your name?", "\nQual é o seu nome?"), name); err != nil {
 				return err

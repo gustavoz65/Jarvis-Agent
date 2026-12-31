@@ -157,10 +157,10 @@ func (w *wizard) parts() []part {
 	return append(all,
 		part{name: tr("See pictures", "Ver imagens"), words: []string{"vision", "visao", "visão"}, change: w.vision, permit: true,
 			now: func() (string, bool) {
-				provider, model, ok := strings.Cut(w.value("JARVIS_VISION_MODELS"), ":")
+				provider, model, ok := strings.Cut(w.value(visionSetting), ":")
 				return vendorName(provider) + " · " + model, ok
 			},
-			check: w.awake(modelContainer, w.with(func(ctx context.Context, c config.Config) error { _, err := app.CheckVision(ctx, c); return err }))},
+			check: w.awake(modelContainer, w.testVision)},
 		part{name: tr("Make pictures", "Criar imagens"), words: []string{"pictures", "imagens"}, change: w.paint, permit: true,
 			now: func() (string, bool) {
 				p := w.value("JARVIS_IMAGE_PROVIDER")
@@ -173,7 +173,7 @@ func (w *wizard) parts() []part {
 				if c.Tools.Media.Image.Provider != "nvidia" {
 					return errUntested // the others charge for each picture
 				}
-				return app.CheckPainter(ctx, c)
+				return tryPainter(ctx, c)
 			})},
 		voice, ear,
 		part{name: tr("Backup", "Cópia de segurança"), words: []string{"backup", "backups", "copia", "cópia"}, now: w.backupNow, check: w.testBackup, change: w.backup},
@@ -325,7 +325,7 @@ func (w *wizard) wake(ctx context.Context) {
 	if len(names) == 0 {
 		return
 	}
-	ready := dockerReady(ctx)
+	ready := wakeDocker(ctx, func() { w.relabel(tr("opening Docker. Ctrl-C skips", "abrindo o Docker. Ctrl-C pula")) })
 	for _, name := range names {
 		if w.asleep[name] = ready; ready == nil {
 			w.asleep[name] = startContainer(ctx, name)
@@ -546,7 +546,7 @@ func (w *wizard) place(ctx context.Context) error {
 		return err
 	}
 	if choice == "1" {
-		if err := dockerReady(ctx); err != nil {
+		if err := w.docker(ctx); err != nil {
 			return err
 		}
 		if !here {

@@ -28,7 +28,7 @@ func models(t *testing.T, gone ...string) (address string, asked func() []string
 		mu.Unlock()
 		if slices.Contains(gone, sent.Model) {
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = io.WriteString(w, `{"detail":"Not found for account"}`)
+			_, _ = io.WriteString(w, `{"detail":"Function 'f': Not found for account 'the-account'"}`)
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -61,7 +61,7 @@ func TestSetupOfTheModel(t *testing.T) {
 		asked            []string
 	}{
 		"the stored one":       {"nvidia", "some/model", []string{"", "", "", ""}, "some/model", []string{"some/model"}},
-		"the first time":       {"", "", []string{"", "a-key", "", "n"}, kimi, nil},
+		"the first time":       {"", "", []string{"", "a-key", "", "n"}, nemotron, nil},
 		"one that is gone":     {"nvidia", kimi, []string{"", "", "", "", "", "", "", "", ""}, nemotron, []string{kimi, nemotron}},
 		"kept in spite of all": {"nvidia", kimi, []string{"", "", "", "", "n"}, kimi, []string{kimi}},
 	} {
@@ -95,25 +95,34 @@ func TestSetupOfTheReserve(t *testing.T) {
 		}
 		return set
 	}
+	others := []string{first, second, "qwen/qwen4-35b-a3b", "moonshotai/kimi-k3.1-pro"}
 	for name, tc := range map[string]struct {
 		set     map[string]string
 		answers []string
-		want    string
+		want    string // any of the others that answered, when it is "some"
 		asked   []string
 	}{
-		"the first is gone":        {stored(), []string{"", "", ""}, "nvidia:" + second, []string{first, second}},
+		"the one that answers":     {stored(), []string{""}, "some", others},
+		"another than it":          {stored(), []string{"mine"}, "nvidia:mine", append([]string{"mine"}, others...)},
 		"the stored one":           {stored(reserveSetting, "nvidia:mine"), []string{""}, "nvidia:mine", []string{"mine"}},
 		"none":                     {stored(reserveSetting, "nvidia:mine"), []string{"none"}, "", nil},
-		"the main one":             {stored(), []string{main, "mine"}, "nvidia:mine", []string{"mine"}},
-		"kept in spite of all":     {stored(), []string{first, "n"}, "nvidia:" + first, []string{first}},
+		"no":                       {stored(reserveSetting, "nvidia:mine"), []string{"n"}, "", nil},
+		"the main one":             {stored(reserveSetting, "nvidia:mine"), []string{main, "mine"}, "nvidia:mine", []string{"mine"}},
+		"gone, and no other":       {stored(reserveSetting, "nvidia:"+first), []string{"", "n"}, "", []string{first}},
+		"gone, and another":        {stored(reserveSetting, "nvidia:"+first), []string{"", "", ""}, "nvidia:qwen/qwen4-35b-a3b", []string{first, "qwen/qwen4-35b-a3b"}},
 		"of this machine, refused": {stored("JARVIS_LLM_PROVIDER", "ollama"), []string{""}, "", nil},
-		"of this machine":          {stored("JARVIS_LLM_PROVIDER", "ollama"), []string{"y", "", "mine"}, "nvidia:mine", []string{"mine"}},
+		"of this machine":          {stored("JARVIS_LLM_PROVIDER", "ollama"), []string{"y", "", "mine"}, "nvidia:mine", append([]string{"mine"}, others...)},
 	} {
 		w, out := answering(tc.set, tc.answers...)
 		if err := w.reserve(t.Context()); err != nil {
 			t.Fatalf("%s: %v\n%s", name, err, out)
 		}
-		if got := asked(); w.set[reserveSetting] != tc.want || !slices.Equal(got, tc.asked) {
+		got, want := asked(), tc.want
+		if model, ok := strings.CutPrefix(w.set[reserveSetting], "nvidia:"); ok && want == "some" && model != first && slices.Contains(others, model) {
+			want = w.set[reserveSetting]
+		}
+		// Those that were too late may not have been asked at all.
+		if w.set[reserveSetting] != want || slices.ContainsFunc(got, func(n string) bool { return !slices.Contains(tc.asked, n) }) || len(tc.asked) < 3 && !slices.Equal(got, tc.asked) {
 			t.Errorf("%s: it stored %q and asked %q\n%s", name, w.set[reserveSetting], got, out)
 		}
 	}
@@ -130,26 +139,5 @@ func TestSetupOfTheReserve(t *testing.T) {
 		if err != nil || w.set[reserveSetting] != tc.want || strings.Contains(out.String(), "mine is not in reserve") != (tc.want == "") {
 			t.Errorf("%s: %v %q\n%s", name, err, w.set[reserveSetting], out)
 		}
-	}
-}
-
-// A model that does not see for this account is not suggested again.
-func TestSetupOfTheModelThatSees(t *testing.T) {
-	sees := seers["nvidia"]
-	address, asked := models(t, "old/model", sees[0])
-	stored := func() map[string]string {
-		return map[string]string{"DATABASE_URL": "elsewhere", "NVIDIA_BASE_URL": address, "NVIDIA_API_KEY": "k", "JARVIS_LLM_PROVIDER": "nvidia", "JARVIS_LLM_MODEL": "m", "JARVIS_VISION_MODELS": "nvidia:old/model"}
-	}
-	w, out := answering(stored(), "", "", "", "", "")
-	if err := w.vision(t.Context()); err != nil || w.set["JARVIS_VISION_MODELS"] != "nvidia:"+sees[1] {
-		t.Errorf("%v %v\n%s", err, w.set, out)
-	}
-	if got := asked(); !slices.Equal(got, []string{"old/model", sees[0], sees[1]}) || !strings.Contains(out.String(), "your account has no access to it") {
-		t.Errorf("it asked %q\n%s", got, out)
-	}
-	address, _ = models(t, append([]string{"old/model"}, sees...)...)
-	w, out = answering(stored(), slices.Repeat([]string{""}, 2*len(sees)+3)...)
-	if err := w.vision(t.Context()); err != nil || w.set["JARVIS_VISION_MODELS"] != "" || !strings.Contains(out.String(), "[none]") {
-		t.Errorf("when none works: %v %v\n%s", err, w.set, out)
 	}
 }

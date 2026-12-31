@@ -175,8 +175,8 @@ func VoiceCredits(ctx context.Context, c config.Config) (left, limit int64, err 
 	return max(0, limit-used), limit, err
 }
 
-// CheckVision shows a red picture to the model that sees and returns what it says.
-func CheckVision(ctx context.Context, c config.Config) (string, error) {
+// CheckVision shows a red picture to the model that sees, with a question, and returns what it says.
+func CheckVision(ctx context.Context, c config.Config, question string) (string, error) {
 	a := &App{Config: c, Log: slog.New(slog.DiscardHandler)}
 	v, err := a.newVision(nil)
 	if err != nil || v == nil {
@@ -188,7 +188,7 @@ func CheckVision(ctx context.Context, c config.Config) (string, error) {
 	if err := png.Encode(&b, red); err != nil {
 		return "", err
 	}
-	return v.Look(ctx, b.Bytes(), "Which color fills this picture? Answer with one word.")
+	return v.Look(ctx, b.Bytes(), question)
 }
 
 // CheckPainter makes a small picture and throws it away.
