@@ -158,7 +158,7 @@ Na primeira vez, o setup chama vários ao mesmo tempo e sugere o que respondeu p
 | Quem | Para onde vai a imagem | O que pede |
 |---|---|---|
 | Um modelo do serviço que você já usa | Para o serviço, e por isso ele pede a sua permissão a cada vez | Só a chave |
-| Um modelo nesta máquina, `qwen3-vl:2b` no Ollama | Nenhum lugar | Docker, uns 6 GB de disco e 4 GB de memória livre. Sem placa de vídeo, perto de um minuto por imagem |
+| Um modelo nesta máquina, `qwen3-vl:2b` no Ollama | Nenhum lugar | Docker, uns 6 GB de download, que ocupam 10 no disco, e 4 GB de memória livre. Sem placa de vídeo, perto de um minuto por imagem |
 
 O setup mostra uma imagem vermelha ao modelo antes de gravar. Se ele não enxerga, não fica gravado.
 

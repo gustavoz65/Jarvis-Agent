@@ -42,8 +42,8 @@ func (w *wizard) vision(ctx context.Context) error {
 	w.say("%s", tr("Who looks at the pictures?", "Quem olha as imagens?"))
 	const hosted, here, nobody = "hosted", "here", "nobody"
 	kinds, texts := []string{here, nobody}, []string{
-		tr("A model on this machine, with Ollama in Docker: nothing leaves it. Downloads about 6 GB, and without a graphics card takes about a minute for each picture.",
-			"Um modelo nesta máquina, com o Ollama no Docker: nada sai dela. Baixa uns 6 GB, e sem placa de vídeo leva perto de um minuto por imagem."),
+		tr("A model on this machine, with Ollama in Docker: nothing leaves it. Downloads about 6 GB, which take 10 on the disk, and without a graphics card takes about a minute for each picture.",
+			"Um modelo nesta máquina, com o Ollama no Docker: nada sai dela. Baixa uns 6 GB, que ocupam 10 no disco, e sem placa de vídeo leva perto de um minuto por imagem."),
 		tr("Nobody.", "Ninguém."),
 	}
 	if service != "ollama" {
